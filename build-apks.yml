@@ -1,0 +1,58 @@
+name: Build APKs
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, client]
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare app folder
+        run: |
+          mkdir -p build/www
+          cp ${{ matrix.app }}-index.html build/www/index.html
+          cp ${{ matrix.app }}-package.json build/package.json
+          cp ${{ matrix.app }}-capacitor.config.json build/capacitor.config.json
+
+      - name: Inject Supabase settings
+        working-directory: build
+        run: |
+          URL="${SUPABASE_URL%/}"
+          case "$URL" in https://*) ;; *) echo "::error::SUPABASE_URL secret is missing or not an https:// URL"; exit 1;; esac
+          [ -n "$SUPABASE_ANON_KEY" ] || { echo "::error::SUPABASE_ANON_KEY secret is missing"; exit 1; }
+          sed -i "s|__SB_URL__|$URL|g; s|__SB_KEY__|$SUPABASE_ANON_KEY|g" www/index.html
+          if grep -q '__SB_' www/index.html; then echo "::error::placeholders were not replaced"; exit 1; fi
+
+      - name: Add Android platform
+        working-directory: build
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: build/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scalpin-${{ matrix.app }}-apk
+          path: build/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
