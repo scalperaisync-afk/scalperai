@@ -1,10 +1,23 @@
-# Scalpin (flat layout)
-Files live in the repo root. The workflow (`.github/workflows/build-apks.yml`) assembles each app at build time.
+# Scalpin (flat app layout)
+HTML entrypoints and Capacitor configuration live in the repo root; the npm manifests and lockfiles are separated into `admin/` and `client/`. See [ARCHITECTURE.md](ARCHITECTURE.md) for the Mermaid runtime map and [architecture.dsl](architecture.dsl) for the Structurizr C4 model.
+
+The GitHub Actions workflow at `.github/workflows/android.yml` assembles the admin and client apps from their root-level HTML entrypoints. Their Capacitor 9 manifests and lockfiles are kept separately in `admin/` and `client/`; builds use Node 24 and `npm ci` to install the locked dependency versions. Capacitor 9 requires Android 8.0/API 26 or newer, so Android 10+ devices are above the app's minimum OS level.
+
+Pushes and pull requests build debug APKs for testing. A manual workflow run can instead select `play-release` to create a signed Android App Bundle (AAB) for Google Play. Before selecting that option, create a GitHub Actions environment named `play-release`, restrict it to the `main` branch, and add these environment secrets:
+
+- `ANDROID_UPLOAD_KEYSTORE_BASE64`
+- `ANDROID_UPLOAD_STORE_PASSWORD`
+- `ANDROID_UPLOAD_KEY_ALIAS`
+- `ANDROID_UPLOAD_KEY_PASSWORD`
+
+On Windows, create the Base64 secret with `[Convert]::ToBase64String([IO.File]::ReadAllBytes('<path-to-keystore>'))` in PowerShell, then add the output directly to GitHub Actions secrets. Do not paste it into chat or commit it.
+
+Also configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` as before. The new upload keystore and its locally stored secret values are in your session files folder; use the keystore's Base64 value for `ANDROID_UPLOAD_KEYSTORE_BASE64` and the matching values for the other three secrets. Keep the keystore outside the repository and back it up securely. The workflow assigns an increasing version code from its run number and verifies the generated Capacitor 9 Android minimum is API 26. Google Play App Signing should be enabled when setting up each app in Play Console; Play then signs the APKs delivered to users. Use the Play internal-testing track to test release builds rather than sharing a debug APK as a store release.
 
 ## Trade detail views
 - Admin monitor: [admin-trades.html](admin-trades.html) — administrator sign-in, client filtering, open positions, and closed trade history.
 - Client monitor: [client-trades.html](client-trades.html) — client sign-in, open positions, and reported closed trades.
 
-These are standalone companion pages on the `copilot/admin-trade-details` branch; the existing `admin-index.html` and `client-index.html` entrypoints remain unchanged. Live mode requires the configured Supabase project and authenticated access. Only fields returned by the database/API can be displayed; exit price and other unreported trade properties are not available in the current client-state RPC.
+These are standalone pages alongside the `admin-index.html` and `client-index.html` entrypoints. They are not currently included in the Android APK build. Live mode requires the configured Supabase project and authenticated access. Only fields returned by the database/API can be displayed; exit price and other unreported trade properties are not available in the current client-state RPC.
 
-Secrets needed for APK builds: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (use the `sb_publishable_` key). Run: Actions > Build APKs > Run workflow.
+The upload key itself is free to create. Google Play Console registration has a one-time US$25 fee (regional payment rules may apply). Run the **Build Android apps** workflow from the Actions tab. The generated key's certificate is saved separately in the session files folder; it is public information and can be used to verify or register the upload certificate if Play Console requests it.

@@ -1,0 +1,78 @@
+# Scalpin architecture map
+
+This map describes the tracked repository as it exists today. The admin and client pages support both local/demo behavior and a Supabase-backed live mode. The MetaTrader expert advisor (EA) is an external dependency: this repository defines its database RPC contract, but does not contain its implementation.
+
+## Runtime flow
+
+```mermaid
+flowchart LR
+  admin["Administrator"]
+  client["Trading client"]
+
+  subgraph apps["Standalone HTML applications"]
+    adminApp["Admin console<br/>admin-index.html"]
+    clientApp["Client control center<br/>client-index.html"]
+    adminTrades["Admin trade monitor<br/>admin-trades.html"]
+    clientTrades["Client trade details<br/>client-trades.html"]
+  end
+
+  subgraph supabase["Supabase project"]
+    auth["Supabase Auth"]
+    api["PostgREST + database RPC"]
+    db[("PostgreSQL<br/>accounts · positions · trades<br/>admins · client_sessions · login_fails")]
+  end
+
+  ea["External MT4/MT5 EA<br/>not included in this repository"]
+  market["Market data APIs<br/>Binance · open.er-api"]
+
+  admin --> adminApp
+  admin --> adminTrades
+  client --> clientApp
+  client --> clientTrades
+
+  adminApp -->|"sign-in + account CRUD/read"| auth
+  adminApp -->|"accounts, positions, trades"| api
+  adminTrades -->|"sign-in + read-only tables"| auth
+  adminTrades -->|"accounts, positions, trades"| api
+
+  clientApp -->|"client_login · client_state<br/>client_save_settings · client_set_run"| api
+  clientTrades -->|"client_login · client_state"| api
+  ea -->|"ea_poll: fetch run/settings/command"| api
+  ea -->|"ea_report: submit balance/positions/trades"| api
+
+  auth --> api
+  api -->|"SQL functions + table access"| db
+  clientApp -->|"browser price requests"| market
+
+  subgraph build["Android build"]
+    source["Root HTML/config + admin/client package manifests"]
+    action[".github/workflows/android.yml"]
+    apk["Admin and client debug APK artifacts"]
+    source --> action --> apk
+  end
+```
+
+In live mode, the client UI polls `client_state`; trade execution and trade reporting are expected to happen in the external EA. In local/demo mode, the client UI simulates positions and P/L in the browser. The market-data requests feed the client page and are not the source of live account positions.
+
+## Repository map
+
+| Area | Files | Responsibility |
+| --- | --- | --- |
+| Admin app | `admin-index.html` | Admin login, client/account management, settings, orders, analytics, ledger; local demo or live Supabase mode. |
+| Client app | `client-index.html` | Client login, strategy controls, settings, positions, analytics and ledger; local simulation or live Supabase mode. |
+| Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
+| Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, engine commands and EA reports. |
+| Android packaging | `admin/package.json`, `admin/package-lock.json`, `client/package.json`, `client/package-lock.json`; matching `*-capacitor.config.json` | Separate Capacitor 9 dependencies, reproducible Node 24 installs and app IDs; Android minimum is API 26. |
+| CI | `.github/workflows/android.yml`, `.github/scripts/configure-play-release.mjs` | Builds debug APKs for testing and signed Android App Bundles for manual Google Play releases. |
+| Additional workflow-like file | `build-apks.yml` | Root-level YAML; GitHub Actions only discovers workflow files under `.github/workflows/`. |
+| Project notes | `README.md` | Setup and trade-detail notes. |
+
+The Android workflow copies only `admin-index.html` or `client-index.html` to `build/www/index.html`. The separate trade-detail pages are not included in those Android builds. Play release bundles are signed with an upload keystore supplied through GitHub Actions secrets; the keystore is not committed.
+
+## Dependency graph coverage
+
+GitHub's repository dependency graph is enabled. It currently detects four GitHub Actions dependencies from `.github/workflows/android.yml`. The admin and client now each have standard `package.json` and `package-lock.json` files in their own directory; once pushed, GitHub can index their npm dependency trees separately.
+
+## Structurizr model
+
+[`architecture.dsl`](architecture.dsl) is the corresponding C4 model-as-code source. It defines a system-context view and a container view, including the external Supabase, market-data, EA, and GitHub Actions systems.
