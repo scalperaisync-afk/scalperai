@@ -11,11 +11,13 @@ workflows:
       - name: Stage admin and client web apps
         script: |
           set -euo pipefail
-          mkdir -p admin/www client/www
+          mkdir -p admin/www client/www admin/assets client/assets
           cp admin-index.html admin/www/index.html
           cp client-index.html client/www/index.html
           cp admin-capacitor.config.json admin/capacitor.config.json
           cp client-capacitor.config.json client/capacitor.config.json
+          cp assets/icon-only.png admin/assets/icon-only.png
+          cp assets/icon-only.png client/assets/icon-only.png
       - name: Configure Supabase settings
         script: |
           set -euo pipefail
@@ -28,6 +30,7 @@ workflows:
               cd "$app"
               npm ci --no-audit --no-fund
               npx cap add android
+              npx --yes @capacitor/assets@4.0.0 generate --android
               npx cap sync android
             )
           done

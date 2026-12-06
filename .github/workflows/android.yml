@@ -57,10 +57,12 @@ jobs:
       - name: Prepare app
         run: |
           mkdir -p build/www
+          mkdir -p build/assets
           cp "${{ matrix.app }}-index.html" build/www/index.html
           cp "${{ matrix.app }}/package.json" build/package.json
           cp "${{ matrix.app }}/package-lock.json" build/package-lock.json
           cp "${{ matrix.app }}-capacitor.config.json" build/capacitor.config.json
+          cp assets/icon-only.png build/assets/icon-only.png
 
       - name: Inject Supabase settings
         working-directory: build
@@ -74,6 +76,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx cap add android
+          npx --yes @capacitor/assets@4.0.0 generate --android
           npx cap sync android
 
       - name: Build debug APK for testing

@@ -5,6 +5,8 @@ The GitHub Actions workflow at `.github/workflows/android.yml` assembles the adm
 
 The root-level `codemagic.yaml` defines the **Scalpin Android APKs** workflow. It builds debug APKs for both apps and uses the same Supabase placeholder injection as GitHub Actions. In Codemagic, create an environment variable group named `scalpin-supabase` with `SUPABASE_URL` (an `https://` project URL) and `SUPABASE_ANON_KEY` (the public anon/publishable key), then add that group to the application. Do not use a Supabase service-role key in a client build. The artifacts are named `scalpin-admin-debug.apk` and `scalpin-client-debug.apk`.
 
+Both Android workflows generate launcher icons for each app with Capacitor Assets from the shared 1024×1024 `assets/icon-only.png` source.
+
 Pushes and pull requests build debug APKs for testing. A manual workflow run can instead select `play-release` to create a signed Android App Bundle (AAB) for Google Play. Before selecting that option, create a GitHub Actions environment named `play-release`, restrict it to the `main` branch, and add these environment secrets:
 
 - `ANDROID_UPLOAD_KEYSTORE_BASE64`
