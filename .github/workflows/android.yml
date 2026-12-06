@@ -67,25 +67,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-          key = os.environ.get("SUPABASE_ANON_KEY", "")
-          if not url.startswith("https://"):
-              raise SystemExit("SUPABASE_URL secret must be an https:// URL")
-          if not key:
-              raise SystemExit("SUPABASE_ANON_KEY secret must be set")
-
-          path = Path("www/index.html")
-          content = path.read_text()
-          content = content.replace("__SB_URL__", url).replace("__SB_KEY__", key)
-          if "__SB_" in content:
-              raise SystemExit("Supabase placeholders were not fully replaced")
-          path.write_text(content)
-          PY
+        run: node "$GITHUB_WORKSPACE/.github/scripts/configure-supabase.mjs" www
 
       - name: Generate Android project
         working-directory: build

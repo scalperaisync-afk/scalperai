@@ -36,6 +36,10 @@ workspace "Scalpin" "Repository-backed C4 map of the Scalpin trading application
             tags "External"
         }
 
+        codemagic = softwareSystem "Codemagic" "Builds debug APKs for the admin and client Android apps." {
+            tags "External"
+        }
+
         administrator -> scalpin.adminConsole "Manages accounts and trading state"
         administrator -> scalpin.adminTradeMonitor "Reviews client trades"
         tradingClient -> scalpin.clientApp "Views state and changes permitted settings"
@@ -53,6 +57,9 @@ workspace "Scalpin" "Repository-backed C4 map of the Scalpin trading application
         sourceRepository -> githubActions "Provides tracked source to the workflow"
         githubActions -> scalpin.adminConsole "Builds debug APKs and signed Play App Bundles from admin-index.html"
         githubActions -> scalpin.clientApp "Builds debug APKs and signed Play App Bundles from client-index.html"
+        sourceRepository -> codemagic "Provides tracked source and codemagic.yaml"
+        codemagic -> scalpin.adminConsole "Builds a debug APK from admin-index.html"
+        codemagic -> scalpin.clientApp "Builds a debug APK from client-index.html"
     }
 
     views {

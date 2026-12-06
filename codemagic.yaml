@@ -1,26 +1,47 @@
 workflows:
-  scalpin-client-android-apk:
-    name: Scalpin Client Android APK
+  scalpin-android-apks:
+    name: Scalpin Android APKs
     max_build_duration: 60
     environment:
       node: 24
-      vars:
-        CAPACITOR_CONFIG: "client-capacitor.config.json"
+      java: 21
+      groups:
+        - scalpin-supabase
     scripts:
-      - name: Stage client-index.html for Capacitor
+      - name: Stage admin and client web apps
         script: |
-          mkdir -p client/www
+          set -euo pipefail
+          mkdir -p admin/www client/www
+          cp admin-index.html admin/www/index.html
           cp client-index.html client/www/index.html
-      - name: Install client dependencies and sync Android
+          cp admin-capacitor.config.json admin/capacitor.config.json
+          cp client-capacitor.config.json client/capacitor.config.json
+      - name: Configure Supabase settings
         script: |
-          cd client
-          npm ci
-          npx cap sync android --config "../$CAPACITOR_CONFIG"
-      - name: Build debug APK
+          set -euo pipefail
+          node .github/scripts/configure-supabase.mjs admin/www client/www
+      - name: Install dependencies and generate Android projects
         script: |
-          cd client/android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          set -euo pipefail
+          for app in admin client; do
+            (
+              cd "$app"
+              npm ci --no-audit --no-fund
+              npx cap add android
+              npx cap sync android
+            )
+          done
+      - name: Build debug APKs
+        script: |
+          set -euo pipefail
+          for app in admin client; do
+            (
+              cd "$app/android"
+              chmod +x gradlew
+              ./gradlew assembleDebug --no-daemon
+            )
+          done
     artifacts:
+      - admin/android/app/build/outputs/**/*.apk
       - client/android/app/build/outputs/**/*.apk
 

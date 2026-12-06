@@ -3,6 +3,8 @@ HTML entrypoints and Capacitor configuration live in the repo root; the npm mani
 
 The GitHub Actions workflow at `.github/workflows/android.yml` assembles the admin and client apps from their root-level HTML entrypoints. Their Capacitor 9 manifests and lockfiles are kept separately in `admin/` and `client/`; builds use Node 24, JDK 21, and `npm ci` to install the locked dependency versions. Capacitor 9 requires Android 8.0/API 26 or newer, so Android 10+ devices are above the app's minimum OS level.
 
+The root-level `codemagic.yaml` defines the **Scalpin Android APKs** workflow. It builds debug APKs for both apps and uses the same Supabase placeholder injection as GitHub Actions. In Codemagic, create an environment variable group named `scalpin-supabase` with `SUPABASE_URL` (an `https://` project URL) and `SUPABASE_ANON_KEY` (the public anon/publishable key), then add that group to the application. Do not use a Supabase service-role key in a client build. The admin and client APKs are collected as separate build artifacts.
+
 Pushes and pull requests build debug APKs for testing. A manual workflow run can instead select `play-release` to create a signed Android App Bundle (AAB) for Google Play. Before selecting that option, create a GitHub Actions environment named `play-release`, restrict it to the `main` branch, and add these environment secrets:
 
 - `ANDROID_UPLOAD_KEYSTORE_BASE64`

@@ -46,9 +46,11 @@ flowchart LR
 
   subgraph build["Android build"]
     source["Root HTML/config + admin/client package manifests"]
-    action[".github/workflows/android.yml"]
+    action["GitHub Actions<br/>.github/workflows/android.yml"]
+    codemagic["Codemagic<br/>codemagic.yaml"]
     apk["Admin and client debug APK artifacts"]
     source --> action --> apk
+    source --> codemagic --> apk
   end
 ```
 
@@ -63,11 +65,11 @@ In live mode, the client UI polls `client_state`; trade execution and trade repo
 | Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
 | Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, engine commands and EA reports. |
 | Android packaging | `admin/package.json`, `admin/package-lock.json`, `client/package.json`, `client/package-lock.json`; matching `*-capacitor.config.json` | Separate Capacitor 9 dependencies, reproducible Node 24 installs and app IDs; Android minimum is API 26. |
-| CI | `.github/workflows/android.yml`, `.github/scripts/configure-play-release.mjs` | Builds debug APKs for testing and signed Android App Bundles for manual Google Play releases. |
+| CI | `.github/workflows/android.yml`, `codemagic.yaml`, `.github/scripts/` | GitHub Actions builds debug APKs and signed Android App Bundles; Codemagic builds debug APKs for both apps. |
 | Additional workflow-like file | `build-apks.yml` | Root-level YAML; GitHub Actions only discovers workflow files under `.github/workflows/`. |
 | Project notes | `README.md` | Setup and trade-detail notes. |
 
-The Android workflow copies only `admin-index.html` or `client-index.html` to `build/www/index.html`. The separate trade-detail pages are not included in those Android builds. Play release bundles are signed with an upload keystore supplied through GitHub Actions secrets; the keystore is not committed.
+Both Android workflows package only `admin-index.html` or `client-index.html`; the separate trade-detail pages are not included in the APKs. Play release bundles are signed with an upload keystore supplied through GitHub Actions secrets; the keystore is not committed.
 
 ## Dependency graph coverage
 
