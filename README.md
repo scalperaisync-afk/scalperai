@@ -7,6 +7,14 @@ The root-level `codemagic.yaml` defines the **Scalpin Android APKs** workflow. I
 
 Both Android workflows generate launcher icons for each app with Capacitor Assets from the shared 1024×1024 `assets/icon-only.png` source.
 
+The **Scalpin Android Play Release** Codemagic workflow builds upload-key-signed AABs for both apps using the `scalpin-play-upload` Android signing reference. Attach a `scalpin-play-release` environment group containing `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. Set the version code higher than the latest uploaded version code for both app listings in Play Console, then increase it for each new release. Codemagic produces AABs for manual upload; Google Play App Signing signs the APKs delivered to testers and users.
+
+## Supabase demo mode
+
+Before using demo mode, run the updated `setup.sql` in the Supabase SQL Editor. In the admin app, open a client account and enable **Demo mode** to start its simulated engine; the client app must be open and connected for simulated positions and trades to be generated and synced. Both apps show an orange **DEMO MODE** indicator. Switching back to live mode stops the simulator and retains its records in the separate demo tables; demo positions and trades are never written to the live tables.
+
+The demo engine does not place broker orders. It simulates account activity in the client app using available market quotes (with simulated quotes as fallback). While demo mode is enabled, EA polling is held stopped and live EA reports are ignored. Verify any existing broker positions are closed before changing a client to demo mode.
+
 Pushes and pull requests build debug APKs for testing. A manual workflow run can instead select `play-release` to create a signed Android App Bundle (AAB) for Google Play. Before selecting that option, create a GitHub Actions environment named `play-release`, restrict it to the `main` branch, and add these environment secrets:
 
 - `ANDROID_UPLOAD_KEYSTORE_BASE64`

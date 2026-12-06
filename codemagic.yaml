@@ -54,3 +54,63 @@ workflows:
       - artifacts/scalpin-admin-debug.apk
       - artifacts/scalpin-client-debug.apk
 
+  scalpin-android-play-release:
+    name: Scalpin Android Play Release
+    max_build_duration: 60
+    environment:
+      node: 24
+      java: 21
+      groups:
+        - scalpin-supabase
+        - scalpin-play-release
+      android_signing:
+        - scalpin-play-upload
+    scripts:
+      - name: Stage admin and client web apps
+        script: |
+          set -euo pipefail
+          mkdir -p admin/www client/www admin/assets client/assets artifacts
+          cp admin-index.html admin/www/index.html
+          cp client-index.html client/www/index.html
+          cp admin-capacitor.config.json admin/capacitor.config.json
+          cp client-capacitor.config.json client/capacitor.config.json
+          cp assets/icon-only.png admin/assets/icon-only.png
+          cp assets/icon-only.png client/assets/icon-only.png
+      - name: Configure Supabase settings
+        script: |
+          set -euo pipefail
+          node .github/scripts/configure-supabase.mjs admin/www client/www
+      - name: Install dependencies and generate Android projects
+        script: |
+          set -euo pipefail
+          for app in admin client; do
+            (
+              cd "$app"
+              npm ci --no-audit --no-fund
+              npx cap add android
+              npx --yes @capacitor/assets@4.0.0 generate --android
+              npx cap sync android
+            )
+          done
+      - name: Build signed Play App Bundles
+        script: |
+          set -euo pipefail
+          for app in admin client; do
+            (
+              cd "$app/android"
+              chmod +x gradlew
+              export ANDROID_UPLOAD_KEYSTORE_PATH="${CM_KEYSTORE_PATH:?Codemagic Android keystore is not configured}"
+              export ANDROID_UPLOAD_STORE_PASSWORD="${CM_KEYSTORE_PASSWORD:?Codemagic keystore password is not configured}"
+              export ANDROID_UPLOAD_KEY_ALIAS="${CM_KEY_ALIAS:?Codemagic key alias is not configured}"
+              export ANDROID_UPLOAD_KEY_PASSWORD="${CM_KEY_PASSWORD:?Codemagic key password is not configured}"
+              export ANDROID_VERSION_CODE="${ANDROID_VERSION_CODE:?Set ANDROID_VERSION_CODE in the scalpin-play-release group}"
+              export ANDROID_VERSION_NAME="${ANDROID_VERSION_NAME:?Set ANDROID_VERSION_NAME in the scalpin-play-release group}"
+              node ../../.github/scripts/configure-play-release.mjs
+              ./gradlew bundleRelease --no-daemon
+              cp app/build/outputs/bundle/release/app-release.aab "../../artifacts/scalpin-${app}-play-release.aab"
+            )
+          done
+    artifacts:
+      - artifacts/scalpin-admin-play-release.aab
+      - artifacts/scalpin-client-play-release.aab
+

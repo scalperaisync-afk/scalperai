@@ -12,24 +12,47 @@ create table if not exists accounts(
  closed int not null default 0, wins int not null default 0,
  cmd text, last_seen timestamptz, created_at timestamptz not null default now(),
  unique(no,server));
+alter table accounts add column if not exists demo_mode boolean not null default false;
 create table if not exists positions(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
  ticket text, sym text, side text, lots numeric, open_price numeric, mark numeric, profit numeric, opened_at timestamptz default now());
 create table if not exists trades(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
  ticket text, sym text, side text, lots numeric, profit numeric, closed_at timestamptz default now(), unique(account_id,ticket));
+create table if not exists demo_state(
+ account_id text primary key references accounts(id) on delete cascade,
+ run boolean not null default false, deposit numeric not null default 1000,
+ balance numeric not null default 1000, equity numeric not null default 1000,
+ updated_at timestamptz not null default now());
+create table if not exists demo_positions(
+ id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
+ ticket text not null, sym text not null, side text not null check (side in ('BUY','SELL')),
+ lots numeric not null check (lots>0), open_price numeric not null, mark numeric not null,
+ profit numeric not null, life_ms integer not null default 10000 check(life_ms>0),
+ opened_at timestamptz not null default now(), unique(account_id,ticket));
+create table if not exists demo_trades(
+ id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
+ ticket text not null, sym text not null, side text not null check (side in ('BUY','SELL')),
+ lots numeric not null check (lots>0), profit numeric not null,
+ closed_at timestamptz not null default now(), unique(account_id,ticket));
 create table if not exists admins(user_id uuid primary key references auth.users(id) on delete cascade);
 create table if not exists client_sessions(token uuid primary key default gen_random_uuid(), account_id text not null references accounts(id) on delete cascade, created_at timestamptz default now());
 alter table client_sessions add column if not exists expires_at timestamptz not null default now()+interval '30 days';
 create table if not exists login_fails(key text primary key, n int not null default 0, first_at timestamptz not null default now());
 create index if not exists positions_acct on positions(account_id);
 create index if not exists trades_acct_time on trades(account_id, closed_at desc);
+create index if not exists demo_positions_acct on demo_positions(account_id);
+create index if not exists demo_trades_acct_time on demo_trades(account_id, closed_at desc);
 
 alter table accounts enable row level security; alter table positions enable row level security; alter table trades enable row level security;
+alter table demo_state enable row level security; alter table demo_positions enable row level security; alter table demo_trades enable row level security;
 alter table admins enable row level security; alter table client_sessions enable row level security; alter table login_fails enable row level security;
 
 create or replace function is_admin() returns boolean language sql security definer stable set search_path=public as $$ select exists(select 1 from admins where user_id=auth.uid()) $$;
 drop policy if exists adm_accounts on accounts;  create policy adm_accounts  on accounts  for all to authenticated using(is_admin()) with check(is_admin());
 drop policy if exists adm_positions on positions; create policy adm_positions on positions for all to authenticated using(is_admin()) with check(is_admin());
 drop policy if exists adm_trades on trades;       create policy adm_trades    on trades    for all to authenticated using(is_admin()) with check(is_admin());
+drop policy if exists adm_demo_state on demo_state; create policy adm_demo_state on demo_state for all to authenticated using(is_admin()) with check(is_admin());
+drop policy if exists adm_demo_positions on demo_positions; create policy adm_demo_positions on demo_positions for all to authenticated using(is_admin()) with check(is_admin());
+drop policy if exists adm_demo_trades on demo_trades; create policy adm_demo_trades on demo_trades for all to authenticated using(is_admin()) with check(is_admin());
 drop policy if exists own_admin on admins;        create policy own_admin     on admins    for select to authenticated using(user_id=auth.uid());
 
 -- internal: session token -> account (expired sessions do not match)
@@ -68,11 +91,23 @@ begin
 end $$;
 
 create or replace function client_state(p_token uuid) returns jsonb language plpgsql security definer set search_path=public as $$
-declare a accounts;
+declare a accounts; d demo_state;
 begin
  select * into a from _acct(p_token);
  if a.id is null then return jsonb_build_object('ok',false,'error','session'); end if;
+ if a.demo_mode then
+  select * into d from demo_state where account_id=a.id;
+  if d.account_id is null then
+   d.run:=false; d.deposit:=coalesce((a.settings->>'ref')::numeric,1000);
+   d.balance:=d.deposit; d.equity:=d.deposit;
+  end if;
+  return jsonb_build_object('ok',true,'status',a.status,'demo_mode',true,'demo_updated_at',d.updated_at,'run',d.run,'settings',a.settings,'deposit',d.deposit,'balance',d.balance,'equity',d.equity,
+   'closed',(select count(*) from demo_trades where account_id=a.id),'wins',(select count(*) from demo_trades where account_id=a.id and profit>0),
+   'positions',coalesce((select jsonb_agg(jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'life',life_ms,'t',opened_at) order by opened_at desc) from demo_positions where account_id=a.id),'[]'::jsonb),
+   'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from demo_trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
+ end if;
  return jsonb_build_object('ok',true,'status',a.status,'run',a.run,'settings',a.settings,'deposit',a.deposit,'balance',a.balance,'equity',a.equity,'closed',a.closed,'wins',a.wins,
+  'demo_mode',false,
   'positions',coalesce((select jsonb_agg(jsonb_build_object('sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'t',opened_at) order by opened_at desc) from positions where account_id=a.id),'[]'::jsonb),
   'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
 end $$;
@@ -97,12 +132,136 @@ begin
 end $$;
 
 create or replace function client_set_run(p_token uuid,p_run boolean) returns jsonb language plpgsql security definer set search_path=public as $$
-declare a accounts;
+declare a accounts; d numeric;
 begin
  select * into a from _acct(p_token);
  if a.id is null or a.status<>'active' then return jsonb_build_object('ok',false); end if;
+ if a.demo_mode then
+  d:=coalesce((a.settings->>'ref')::numeric,1000);
+  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_run,false),d,d,d)
+   on conflict(account_id) do update set run=excluded.run,updated_at=now();
+  return jsonb_build_object('ok',true,'demo_mode',true);
+ end if;
  update accounts set run=coalesce(p_run,false), cmd=case when p_run then cmd else 'close_all' end where id=a.id;
  return jsonb_build_object('ok',true);
+end $$;
+
+create or replace function admin_set_demo_mode(p_account_id text,p_demo_mode boolean) returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; d demo_state; seed_balance numeric; realized numeric;
+begin
+ if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
+ select * into a from accounts where id=p_account_id for update;
+ if a.id is null then return jsonb_build_object('ok',false,'error','Account not found.'); end if;
+ seed_balance:=coalesce((a.settings->>'ref')::numeric,1000);
+ if a.demo_mode and not coalesce(p_demo_mode,false) then
+  select * into d from demo_state where account_id=a.id for update;
+  if d.account_id is not null then
+   select coalesce(sum(profit),0) into realized from demo_positions where account_id=a.id;
+   insert into demo_trades(account_id,ticket,sym,side,lots,profit,closed_at)
+    select account_id,ticket,sym,side,lots,profit,now() from demo_positions where account_id=a.id
+    on conflict(account_id,ticket) do update set profit=excluded.profit,closed_at=excluded.closed_at;
+   update demo_state set run=false,balance=balance+realized,equity=balance+realized,updated_at=now() where account_id=a.id;
+   delete from demo_positions where account_id=a.id;
+  end if;
+ end if;
+ update accounts set demo_mode=coalesce(p_demo_mode,false),run=false,cmd='close_all' where id=a.id;
+ insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_demo_mode,false),seed_balance,seed_balance,seed_balance)
+  on conflict(account_id) do update set run=coalesce(p_demo_mode,false),updated_at=now();
+ return jsonb_build_object('ok',true,'demo_mode',coalesce(p_demo_mode,false));
+end $$;
+
+create or replace function admin_set_demo_run(p_account_id text,p_run boolean) returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; d numeric;
+begin
+ if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
+ select * into a from accounts where id=p_account_id;
+ if a.id is null or not a.demo_mode or a.status<>'active' then
+  return jsonb_build_object('ok',false,'error','Active demo account not found.');
+ end if;
+ d:=coalesce((a.settings->>'ref')::numeric,1000);
+ insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_run,false),d,d,d)
+  on conflict(account_id) do update set run=excluded.run,updated_at=now();
+ return jsonb_build_object('ok',true,'run',coalesce(p_run,false));
+end $$;
+
+create or replace function admin_close_demo_positions(p_account_id text) returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; d demo_state; realized numeric;
+begin
+ if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
+ select * into a from accounts where id=p_account_id;
+ if a.id is null or not a.demo_mode then return jsonb_build_object('ok',false,'error','Active demo account not found.'); end if;
+ select * into d from demo_state where account_id=a.id for update;
+ if d.account_id is null then
+  realized:=0; d.balance:=coalesce((a.settings->>'ref')::numeric,1000);
+  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,false,d.balance,d.balance,d.balance)
+   returning * into d;
+ else
+  select coalesce(sum(profit),0) into realized from demo_positions where account_id=a.id;
+ end if;
+ insert into demo_trades(account_id,ticket,sym,side,lots,profit,closed_at)
+  select account_id,ticket,sym,side,lots,profit,now() from demo_positions where account_id=a.id
+  on conflict(account_id,ticket) do update set profit=excluded.profit,closed_at=excluded.closed_at;
+ update demo_state set run=false,balance=balance+coalesce(realized,0),equity=balance+coalesce(realized,0),updated_at=now() where account_id=a.id;
+ delete from demo_positions where account_id=a.id;
+ return jsonb_build_object('ok',true);
+end $$;
+
+create or replace function client_demo_report(p_token uuid,p_balance numeric,p_equity numeric,p_positions jsonb,p_trades jsonb)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; x jsonb; d demo_state; seed_balance numeric;
+begin
+ select * into a from _acct(p_token);
+ if a.id is null or a.status<>'active' or not a.demo_mode then
+  return jsonb_build_object('ok',false,'error','Demo mode is not enabled for this account.');
+ end if;
+ if coalesce(jsonb_typeof(p_positions),'')<>'array' or coalesce(jsonb_typeof(p_trades),'')<>'array'
+  or p_balance is null or p_equity is null then
+  return jsonb_build_object('ok',false,'error','Invalid demo report.');
+ end if;
+ if jsonb_array_length(p_positions)>200 or jsonb_array_length(p_trades)>500 then
+  return jsonb_build_object('ok',false,'error','Demo report is too large.');
+ end if;
+ if exists(select 1 from jsonb_array_elements(p_positions) as elements(item)
+   where jsonb_typeof(item)<>'object' or coalesce(item->>'ticket','')='' or coalesce(item->>'sym','') not in
+    ('EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','XAUUSD','XAGUSD','BTCUSD','ETHUSD')
+    or coalesce(item->>'side','') not in ('BUY','SELL')
+    or coalesce(item->>'lots','') !~ '^[0-9]+([.][0-9]+)?$'
+    or coalesce(item->>'open','') !~ '^[0-9]+([.][0-9]+)?$'
+    or coalesce(item->>'mark','') !~ '^[0-9]+([.][0-9]+)?$'
+    or coalesce(item->>'profit','') !~ '^-?[0-9]+([.][0-9]+)?$'
+    or coalesce(item->>'life','') !~ '^[0-9]+$') then
+  return jsonb_build_object('ok',false,'error','Invalid demo position data.');
+ end if;
+ if exists(select 1 from jsonb_array_elements(p_trades) as elements(item)
+   where jsonb_typeof(item)<>'object' or coalesce(item->>'ticket','')='' or coalesce(item->>'sym','') not in
+    ('EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','XAUUSD','XAGUSD','BTCUSD','ETHUSD')
+    or coalesce(item->>'side','') not in ('BUY','SELL')
+    or coalesce(item->>'lots','') !~ '^[0-9]+([.][0-9]+)?$'
+    or coalesce(item->>'pl','') !~ '^-?[0-9]+([.][0-9]+)?$') then
+  return jsonb_build_object('ok',false,'error','Invalid demo trade data.');
+ end if;
+ select * into d from demo_state where account_id=a.id for update;
+ if d.account_id is null then
+  seed_balance:=coalesce((a.settings->>'ref')::numeric,1000);
+  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,false,seed_balance,p_balance,p_equity)
+   on conflict(account_id) do nothing;
+  select * into d from demo_state where account_id=a.id for update;
+ end if;
+ if not d.run and jsonb_array_length(p_positions)>0 then
+  return jsonb_build_object('ok',false,'error','The demo engine was stopped by the administrator.');
+ end if;
+ update demo_state set balance=p_balance,equity=p_equity,updated_at=now() where account_id=a.id returning * into d;
+ delete from demo_positions where account_id=a.id;
+ for x in select value from jsonb_array_elements(p_positions) loop
+  insert into demo_positions(account_id,ticket,sym,side,lots,open_price,mark,profit,life_ms,opened_at)
+   values(a.id,x->>'ticket',x->>'sym',x->>'side',(x->>'lots')::numeric,(x->>'open')::numeric,(x->>'mark')::numeric,(x->>'profit')::numeric,(x->>'life')::integer,coalesce((x->>'t')::timestamptz,now()));
+ end loop;
+ for x in select value from jsonb_array_elements(p_trades) loop
+  insert into demo_trades(account_id,ticket,sym,side,lots,profit,closed_at)
+   values(a.id,x->>'ticket',x->>'sym',x->>'side',(x->>'lots')::numeric,(x->>'pl')::numeric,coalesce((x->>'t')::timestamptz,now()))
+   on conflict(account_id,ticket) do update set sym=excluded.sym,side=excluded.side,lots=excluded.lots,profit=excluded.profit,closed_at=excluded.closed_at;
+ end loop;
+ return jsonb_build_object('ok',true,'run',d.run,'demo_updated_at',d.updated_at);
 end $$;
 
 -- trading bot (MT4/MT5 EA) endpoints
@@ -112,7 +271,7 @@ begin
  a:=_auth(p_no,p_server,p_code);
  if a.id is null then return jsonb_build_object('ok',false); end if;
  c:=a.cmd; update accounts set cmd=null,last_seen=now() where id=a.id;
- return jsonb_build_object('ok',true,'run',(a.run and a.status='active'),'settings',a.settings,'cmd',case when a.status<>'active' then 'close_all' else c end);
+ return jsonb_build_object('ok',true,'run',(a.run and a.status='active' and not a.demo_mode),'demo_mode',a.demo_mode,'settings',a.settings,'cmd',case when a.status<>'active' or a.demo_mode then 'close_all' else c end);
 end $$;
 
 create or replace function ea_report(p_no text,p_server text,p_code text,p_balance numeric,p_equity numeric,p_positions jsonb default '[]',p_trades jsonb default '[]') returns jsonb language plpgsql security definer set search_path=public as $$
@@ -120,6 +279,7 @@ declare a accounts; x jsonb;
 begin
  a:=_auth(p_no,p_server,p_code);
  if a.id is null then return jsonb_build_object('ok',false); end if;
+ if a.demo_mode then return jsonb_build_object('ok',true,'ignored',true,'error','Demo mode is active; live reports are ignored.'); end if;
  begin
   if jsonb_array_length(coalesce(p_positions,'[]'::jsonb))>200 or jsonb_array_length(coalesce(p_trades,'[]'::jsonb))>500 then
    return jsonb_build_object('ok',false,'error','Payload too large.'); end if;
@@ -141,9 +301,18 @@ end $$;
 -- table access for the admin app (RLS still limits rows to admins); needed if 'Grant API access to new tables' was left off
 grant select,insert,update,delete on accounts,positions,trades to authenticated;
 grant select on admins to authenticated;
+grant select on demo_state,demo_positions,demo_trades to authenticated;
+
+revoke all on function admin_set_demo_mode(text,boolean) from public,anon;
+revoke all on function admin_set_demo_run(text,boolean) from public,anon;
+revoke all on function admin_close_demo_positions(text) from public,anon;
+grant execute on function admin_set_demo_mode(text,boolean) to authenticated;
+grant execute on function admin_set_demo_run(text,boolean) to authenticated;
+grant execute on function admin_close_demo_positions(text) to authenticated;
+revoke all on function client_demo_report(uuid,numeric,numeric,jsonb,jsonb) from public;
 
 grant execute on function client_login(text,text,text), client_state(uuid), client_save_settings(uuid,jsonb), client_set_run(uuid,boolean),
- ea_poll(text,text,text), ea_report(text,text,text,numeric,numeric,jsonb,jsonb) to anon, authenticated;
+ ea_poll(text,text,text), ea_report(text,text,text,numeric,numeric,jsonb,jsonb), client_demo_report(uuid,numeric,numeric,jsonb,jsonb) to anon, authenticated;
 
 -- AFTER creating your admin user (Authentication > Users > Add user), run this with your email:
 -- insert into admins(user_id) select id from auth.users where email='you@example.com';

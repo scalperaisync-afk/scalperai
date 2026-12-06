@@ -63,13 +63,15 @@ In live mode, the client UI polls `client_state`; trade execution and trade repo
 | Admin app | `admin-index.html` | Admin login, client/account management, settings, orders, analytics, ledger; local demo or live Supabase mode. |
 | Client app | `client-index.html` | Client login, strategy controls, settings, positions, analytics and ledger; local simulation or live Supabase mode. |
 | Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
-| Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, engine commands and EA reports. |
+| Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, live EA reports, and isolated per-account demo state/positions/trades. |
 | Android packaging | `admin/package.json`, `admin/package-lock.json`, `client/package.json`, `client/package-lock.json`; matching `*-capacitor.config.json` | Separate Capacitor 9 dependencies, reproducible Node 24 installs and app IDs; Android minimum is API 26. |
-| CI | `.github/workflows/android.yml`, `codemagic.yaml`, `.github/scripts/` | GitHub Actions builds debug APKs and signed Android App Bundles; Codemagic builds debug APKs for both apps. |
+| CI | `.github/workflows/android.yml`, `codemagic.yaml`, `.github/scripts/` | GitHub Actions builds debug APKs and signed Android App Bundles; Codemagic builds debug APKs and signed Play App Bundles for both apps. |
 | Additional workflow-like file | `build-apks.yml` | Root-level YAML; GitHub Actions only discovers workflow files under `.github/workflows/`. |
 | Project notes | `README.md` | Setup and trade-detail notes. |
 
-Both Android workflows package only `admin-index.html` or `client-index.html`; the separate trade-detail pages are not included in the APKs. Play release bundles are signed with an upload keystore supplied through GitHub Actions secrets; the keystore is not committed.
+Both Android workflows package only `admin-index.html` or `client-index.html`; the separate trade-detail pages are not included in the APKs. Play release bundles use the upload keystore configured in the relevant CI provider; the keystore is not committed. Google Play App Signing signs the APKs generated from uploaded AABs.
+
+Demo mode is per account. The admin enables it through an authenticated RPC; the client app then simulates and reports activity to `demo_state`, `demo_positions`, and `demo_trades`. Live EA polling is held stopped and live EA reports are ignored while the account is in demo mode. Demo records are not included in live client state or live tables.
 
 ## Dependency graph coverage
 
