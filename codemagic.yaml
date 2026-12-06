@@ -41,7 +41,13 @@ workflows:
               ./gradlew assembleDebug --no-daemon
             )
           done
+      - name: Name APK artifacts
+        script: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cp admin/android/app/build/outputs/apk/debug/app-debug.apk artifacts/scalpin-admin-debug.apk
+          cp client/android/app/build/outputs/apk/debug/app-debug.apk artifacts/scalpin-client-debug.apk
     artifacts:
-      - admin/android/app/build/outputs/**/*.apk
-      - client/android/app/build/outputs/**/*.apk
+      - artifacts/scalpin-admin-debug.apk
+      - artifacts/scalpin-client-debug.apk
 
