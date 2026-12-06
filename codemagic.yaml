@@ -1,0 +1,25 @@
+workflows:
+  scalpin-client-android-apk:
+    name: Scalpin Client Android APK
+    max_build_duration: 60
+    environment:
+      node: 24
+      vars:
+        CAPACITOR_CONFIG: "client-capacitor.config.json"
+    scripts:
+      - name: Stage client-index.html for Capacitor
+        script: |
+          mkdir -p client/www
+          cp client-index.html client/www/index.html
+      - name: Install client dependencies and sync Android
+        script: |
+          cd client
+          npm ci
+          npx cap sync android --config "../$CAPACITOR_CONFIG"
+      - name: Build debug APK
+        script: |
+          cd client/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+    artifacts:
+      - client/android/app/build/outputs/**/*.apk
