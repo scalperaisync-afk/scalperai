@@ -16,10 +16,9 @@ header{display:flex;align-items:center;gap:11px;padding:17px 0;border-bottom:1px
 .sp{flex:1}.ib{width:31px;height:31px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:14px;margin-left:-3px}
 .kbd{display:none;border:1px solid var(--ac);border-radius:10px;padding:9px 14px;font:12px 'JetBrains Mono';color:var(--mut)}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--ac);box-shadow:0 0 9px var(--ac)}.dot.sim{background:#e8b84a;box-shadow:0 0 9px #e8b84a}
-.mode-badge{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:6px 8px;font:500 8px 'JetBrains Mono';letter-spacing:.04em;white-space:nowrap;color:var(--mut)}
+.mode-badge{display:flex;align-items:center;justify-content:center;width:12px;height:12px;flex:none}
 .mode-badge i{width:7px;height:7px;border-radius:50%;background:#ff9f43;box-shadow:0 0 7px #ff9f43}
 .mode-badge.live i{background:#2dd4a7;box-shadow:0 0 7px #2dd4a7}.mode-badge.offline i{background:#ff5c85;box-shadow:0 0 7px #ff5c85}
-.mode-badge.demo{color:#ffb15c}.mode-badge.live{color:#2dd4a7}.mode-badge.offline{color:#ff809c}
 .eye{font:700 8.5px var(--hd);letter-spacing:.22em;color:var(--ac);text-transform:uppercase}
 .hero{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:25px 0 14px}.hero .eye{text-transform:none;margin-bottom:5px}
 h1{font:600 24px var(--hd);letter-spacing:-.05em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -124,7 +123,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 .hint{text-align:center;color:var(--mut);font-size:12.5px;margin-top:35px}
 </style></head><body><div class="wrap">
 <header><div class="logo"><img class="lg" alt="Scalpin EA" width="34" height="34"></div>
-<div class="brand"><b>Scalpin EA</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status"><i></i><b>NOT CONNECTED</b></span><div class="sp"></div>
+<div class="brand"><b>Scalpin EA</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
 <button class="kbd" id="kb">⌕ Navigate ⌘K</button>
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Refresh market data"><span class="dot" id="dot"></span></button></header>
 <section id="auth" hidden><div class="ah"><div class="eye">Precision Trade Control</div><h1>Trade at<br>the edge.</h1>
@@ -153,7 +152,7 @@ const CON={XAUUSD:100,XAGUSD:5000,BTCUSD:1,ETHUSD:1};
 const px={},src={};INS.forEach(s=>{px[s]=BASE[s];src[s]='sim'});
 let live=false,demoMode=!LIVE,serverConnected=!LIVE,demoInitialized=false,demoRevision='',demoReportBusy=false,demoLastReport=0,demoErrorShown=false,pulling=false;
 const demoDeviceId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
-function setModeBadge(mode){const badge=$('#modeBadge');badge.className='mode-badge '+mode;badge.querySelector('b').textContent=mode=='demo'?(LIVE?'DEMO MODE':'LOCAL DEMO'):mode=='live'?'LIVE DATA':'OFFLINE'}
+function setModeBadge(mode){const badge=$('#modeBadge'),label=mode=='demo'?(LIVE?'DEMO MODE':'LOCAL DEMO'):mode=='live'?'LIVE DATA':'OFFLINE';badge.className='mode-badge '+mode;badge.setAttribute('aria-label',label)}
 setModeBadge(LIVE?'offline':'demo');
 /* ---- state ---- */
 const dflt={lot:.2,ref:1000,max:3,ops:3,tp:60,cd:0,grp:true,ins:['XAUUSD']};

@@ -16,10 +16,9 @@ header{display:flex;align-items:center;gap:11px;padding:17px 0;border-bottom:1px
 .sp{flex:1}.ib{width:31px;height:31px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:14px;margin-left:-3px}
 .kbd{display:none;border:1px solid var(--ac);border-radius:10px;padding:9px 14px;font:12px 'JetBrains Mono';color:var(--mut)}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--ac);box-shadow:0 0 9px var(--ac)}.dot.sim{background:#e8b84a;box-shadow:0 0 9px #e8b84a}
-.mode-badge{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:6px 8px;font:500 8px 'JetBrains Mono';letter-spacing:.04em;white-space:nowrap;color:var(--mut)}
+.mode-badge{display:flex;align-items:center;justify-content:center;width:12px;height:12px;flex:none}
 .mode-badge i{width:7px;height:7px;border-radius:50%;background:#ff9f43;box-shadow:0 0 7px #ff9f43}
 .mode-badge.live i{background:#2dd4a7;box-shadow:0 0 7px #2dd4a7}.mode-badge.offline i{background:#ff5c85;box-shadow:0 0 7px #ff5c85}
-.mode-badge.demo{color:#ffb15c}.mode-badge.live{color:#2dd4a7}.mode-badge.offline{color:#ff809c}
 .eye{font:700 8.5px var(--hd);letter-spacing:.22em;color:var(--ac);text-transform:uppercase}
 .hero{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:25px 0 14px}.hero .eye{text-transform:none;margin-bottom:5px}
 h1{font:600 24px var(--hd);letter-spacing:-.05em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -129,7 +128,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 .fb select{padding-left:16px}.bk{margin-bottom:16px}
 </style></head><body><div class="wrap">
 <header><div class="logo"><img class="lg" alt="" width="34" height="34"></div>
-<div class="brand"><b>Scalpin Admin</b><small>ADMIN CONTROL CENTER</small></div><span class="mode-badge offline" id="modeBadge" role="status"><i></i><b>NOT CONNECTED</b></span><div class="sp"></div>
+<div class="brand"><b>Scalpin Admin</b><small>ADMIN CONTROL CENTER</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Sync now"><span class="dot sim" id="dot"></span></button></header>
 <section id="gate" hidden></section>
 <div id="app" hidden><div class="link"><span><i>◆</i> Admin session</span><span><i>◆</i> <span id="mode">Local data</span></span></div><nav id="nav"></nav><main id="main" style="padding-top:2px"></main></div>
@@ -165,7 +164,7 @@ function updateModeBadge(){
   if(sel){const a=S.accounts.find(x=>x.id==sel);mode=a&&a.demo_mode?'demo':'live';label=mode=='demo'?'DEMO MODE':'LIVE DATA'}
   else{const count=S.accounts.filter(a=>a.demo_mode).length;mode=count?'demo':'live';label=count?(count==S.accounts.length?'DEMO MODE':'MIXED MODES'):'LIVE DATA'}
  }
- badge.className='mode-badge '+mode;badge.querySelector('b').textContent=label;
+ badge.className='mode-badge '+mode;badge.setAttribute('aria-label',label);
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1700)}
 const base=()=>S.cfg.url.replace(/\/$/,'');
