@@ -7,7 +7,7 @@ The root-level `codemagic.yaml` defines the **Scalpin Android APKs** workflow. I
 
 Both Android workflows generate launcher icons for each app with Capacitor Assets from the shared 1024×1024 `assets/icon-only.png` source.
 
-The **Scalpin Android Play Release** Codemagic workflow builds upload-key-signed AABs for both apps using the `scalpin-play-upload` Android signing reference. Attach a `scalpin-play-release` environment group containing `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. Set the version code higher than the latest uploaded version code for both app listings in Play Console, then increase it for each new release. Codemagic produces AABs for manual upload; Google Play App Signing signs the APKs delivered to testers and users.
+The **Scalpin Android Play Release** Codemagic workflow builds upload-key-signed AABs and release APKs for both apps using the `scalpin-play-upload` Android signing reference. Attach a `scalpin-play-release` environment group containing `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. If neither app has ever been uploaded to Play Console, start with version code `1`; otherwise choose a code higher than the latest code used by either listing. Increase the code for each later Play upload. Upload the AABs to Play Console; Google Play App Signing signs the APKs delivered to testers and users. The `scalpin-admin-upload-signed-release.apk` and `scalpin-client-upload-signed-release.apk` artifacts are signed with your upload key and can be installed directly, but Android may still require allowing installs from the app used to open them and may show a Play Protect warning. Signing does not bypass Android's sideloading protections.
 
 ## Supabase demo mode
 

@@ -92,7 +92,7 @@ workflows:
               npx cap sync android
             )
           done
-      - name: Build signed Play App Bundles
+      - name: Build signed release APKs and Play App Bundles
         script: |
           set -euo pipefail
           for app in admin client; do
@@ -106,11 +106,14 @@ workflows:
               export ANDROID_VERSION_CODE="${ANDROID_VERSION_CODE:?Set ANDROID_VERSION_CODE in the scalpin-play-release group}"
               export ANDROID_VERSION_NAME="${ANDROID_VERSION_NAME:?Set ANDROID_VERSION_NAME in the scalpin-play-release group}"
               node ../../.github/scripts/configure-play-release.mjs
-              ./gradlew bundleRelease --no-daemon
+              ./gradlew bundleRelease assembleRelease --no-daemon
               cp app/build/outputs/bundle/release/app-release.aab "../../artifacts/scalpin-${app}-play-release.aab"
+              cp app/build/outputs/apk/release/app-release.apk "../../artifacts/scalpin-${app}-upload-signed-release.apk"
             )
           done
     artifacts:
       - artifacts/scalpin-admin-play-release.aab
       - artifacts/scalpin-client-play-release.aab
+      - artifacts/scalpin-admin-upload-signed-release.apk
+      - artifacts/scalpin-client-upload-signed-release.apk
 
