@@ -13,6 +13,7 @@ create table if not exists accounts(
  cmd text, last_seen timestamptz, created_at timestamptz not null default now(),
  unique(no,server));
 alter table accounts add column if not exists demo_mode boolean not null default false;
+alter table accounts add column if not exists simulation_mode boolean not null default false;
 create table if not exists positions(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
  ticket text, sym text, side text, lots numeric, open_price numeric, mark numeric, profit numeric, opened_at timestamptz default now());
 create table if not exists trades(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
@@ -95,19 +96,19 @@ declare a accounts; d demo_state;
 begin
  select * into a from _acct(p_token);
  if a.id is null then return jsonb_build_object('ok',false,'error','session'); end if;
- if a.demo_mode then
+ if a.demo_mode or a.simulation_mode then
   select * into d from demo_state where account_id=a.id;
   if d.account_id is null then
    d.run:=false; d.deposit:=coalesce((a.settings->>'ref')::numeric,1000);
    d.balance:=d.deposit; d.equity:=d.deposit;
   end if;
-  return jsonb_build_object('ok',true,'status',a.status,'demo_mode',true,'demo_updated_at',d.updated_at,'run',d.run,'settings',a.settings,'deposit',d.deposit,'balance',d.balance,'equity',d.equity,
+  return jsonb_build_object('ok',true,'status',a.status,'demo_mode',a.demo_mode,'simulation_mode',a.simulation_mode,'demo_updated_at',d.updated_at,'run',d.run,'settings',a.settings,'deposit',d.deposit,'balance',d.balance,'equity',d.equity,
    'closed',(select count(*) from demo_trades where account_id=a.id),'wins',(select count(*) from demo_trades where account_id=a.id and profit>0),
    'positions',coalesce((select jsonb_agg(jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'life',life_ms,'t',opened_at) order by opened_at desc) from demo_positions where account_id=a.id),'[]'::jsonb),
    'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from demo_trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
  end if;
  return jsonb_build_object('ok',true,'status',a.status,'run',a.run,'settings',a.settings,'deposit',a.deposit,'balance',a.balance,'equity',a.equity,'closed',a.closed,'wins',a.wins,
-  'demo_mode',false,
+  'demo_mode',false,'simulation_mode',false,
   'positions',coalesce((select jsonb_agg(jsonb_build_object('sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'t',opened_at) order by opened_at desc) from positions where account_id=a.id),'[]'::jsonb),
   'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
 end $$;
@@ -136,11 +137,11 @@ declare a accounts; d numeric;
 begin
  select * into a from _acct(p_token);
  if a.id is null or a.status<>'active' then return jsonb_build_object('ok',false); end if;
- if a.demo_mode then
+ if a.demo_mode or a.simulation_mode then
   d:=coalesce((a.settings->>'ref')::numeric,1000);
   insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_run,false),d,d,d)
    on conflict(account_id) do update set run=excluded.run,updated_at=now();
-  return jsonb_build_object('ok',true,'demo_mode',true);
+  return jsonb_build_object('ok',true,'demo_mode',a.demo_mode,'simulation_mode',a.simulation_mode);
  end if;
  update accounts set run=coalesce(p_run,false), cmd=case when p_run then cmd else 'close_all' end where id=a.id;
  return jsonb_build_object('ok',true);
@@ -152,6 +153,7 @@ begin
  if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
  select * into a from accounts where id=p_account_id for update;
  if a.id is null then return jsonb_build_object('ok',false,'error','Account not found.'); end if;
+ if a.simulation_mode then return jsonb_build_object('ok',false,'error','Disable the EA simulation placeholder before changing demo mode.'); end if;
  seed_balance:=coalesce((a.settings->>'ref')::numeric,1000);
  if a.demo_mode and not coalesce(p_demo_mode,false) then
   select * into d from demo_state where account_id=a.id for update;
@@ -164,19 +166,53 @@ begin
    delete from demo_positions where account_id=a.id;
   end if;
  end if;
- update accounts set demo_mode=coalesce(p_demo_mode,false),run=false,cmd='close_all' where id=a.id;
+ update accounts set demo_mode=coalesce(p_demo_mode,false),simulation_mode=false,run=false,cmd='close_all' where id=a.id;
  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_demo_mode,false),seed_balance,seed_balance,seed_balance)
   on conflict(account_id) do update set run=coalesce(p_demo_mode,false),updated_at=now();
  return jsonb_build_object('ok',true,'demo_mode',coalesce(p_demo_mode,false));
+end $$;
+
+create or replace function admin_set_live_simulation(p_account_id text,p_enabled boolean) returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; d demo_state; seed_balance numeric; realized numeric;
+begin
+ if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
+ select * into a from accounts where id=p_account_id for update;
+ if a.id is null then return jsonb_build_object('ok',false,'error','Account not found.'); end if;
+ if a.demo_mode then return jsonb_build_object('ok',false,'error','Disable demo mode before using the live-mode simulation placeholder.'); end if;
+ if coalesce(p_enabled,false) and a.status<>'active' then
+  return jsonb_build_object('ok',false,'error','Only active accounts can use the simulation placeholder.');
+ end if;
+ if coalesce(p_enabled,false) and exists(select 1 from positions where account_id=a.id) then
+  return jsonb_build_object('ok',false,'error','Close reported live EA positions before enabling the simulation placeholder.');
+ end if;
+ seed_balance:=coalesce((a.settings->>'ref')::numeric,1000);
+ if coalesce(p_enabled,false) then
+  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,true,seed_balance,seed_balance,seed_balance)
+   on conflict(account_id) do update set run=true,updated_at=now();
+ else
+  select * into d from demo_state where account_id=a.id for update;
+  if d.account_id is not null then
+   select coalesce(sum(profit),0) into realized from demo_positions where account_id=a.id;
+   insert into demo_trades(account_id,ticket,sym,side,lots,profit,closed_at)
+    select account_id,ticket,sym,side,lots,profit,now() from demo_positions where account_id=a.id
+    on conflict(account_id,ticket) do update set profit=excluded.profit,closed_at=excluded.closed_at;
+   update demo_state set run=false,balance=balance+realized,equity=balance+realized,updated_at=now() where account_id=a.id;
+   delete from demo_positions where account_id=a.id;
+  else
+   insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,false,seed_balance,seed_balance,seed_balance);
+  end if;
+ end if;
+ update accounts set simulation_mode=coalesce(p_enabled,false),run=false,cmd='close_all' where id=a.id;
+ return jsonb_build_object('ok',true,'simulation_mode',coalesce(p_enabled,false));
 end $$;
 
 create or replace function admin_set_demo_run(p_account_id text,p_run boolean) returns jsonb language plpgsql security definer set search_path=public as $$
 declare a accounts; d numeric;
 begin
  if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
- select * into a from accounts where id=p_account_id;
- if a.id is null or not a.demo_mode or a.status<>'active' then
-  return jsonb_build_object('ok',false,'error','Active demo account not found.');
+ select * into a from accounts where id=p_account_id for update;
+ if a.id is null or not (a.demo_mode or a.simulation_mode) or a.status<>'active' then
+  return jsonb_build_object('ok',false,'error','Active simulated account not found.');
  end if;
  d:=coalesce((a.settings->>'ref')::numeric,1000);
  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_run,false),d,d,d)
@@ -188,8 +224,8 @@ create or replace function admin_close_demo_positions(p_account_id text) returns
 declare a accounts; d demo_state; realized numeric;
 begin
  if not is_admin() then return jsonb_build_object('ok',false,'error','Administrator access required.'); end if;
- select * into a from accounts where id=p_account_id;
- if a.id is null or not a.demo_mode then return jsonb_build_object('ok',false,'error','Active demo account not found.'); end if;
+ select * into a from accounts where id=p_account_id for update;
+ if a.id is null or not (a.demo_mode or a.simulation_mode) then return jsonb_build_object('ok',false,'error','Active simulated account not found.'); end if;
  select * into d from demo_state where account_id=a.id for update;
  if d.account_id is null then
   realized:=0; d.balance:=coalesce((a.settings->>'ref')::numeric,1000);
@@ -211,8 +247,12 @@ returns jsonb language plpgsql security definer set search_path=public as $$
 declare a accounts; x jsonb; d demo_state; seed_balance numeric;
 begin
  select * into a from _acct(p_token);
- if a.id is null or a.status<>'active' or not a.demo_mode then
-  return jsonb_build_object('ok',false,'error','Demo mode is not enabled for this account.');
+ if a.id is null then
+  return jsonb_build_object('ok',false,'error','Client session is not valid.');
+ end if;
+ select * into a from accounts where id=a.id for update;
+ if a.status<>'active' or not (a.demo_mode or a.simulation_mode) then
+  return jsonb_build_object('ok',false,'error','Simulation is not enabled for this account.');
  end if;
  if coalesce(jsonb_typeof(p_positions),'')<>'array' or coalesce(jsonb_typeof(p_trades),'')<>'array'
   or p_balance is null or p_equity is null then
@@ -264,14 +304,31 @@ begin
  return jsonb_build_object('ok',true,'run',d.run,'demo_updated_at',d.updated_at);
 end $$;
 
+create or replace function client_set_simulation_run(p_token uuid,p_run boolean) returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; d numeric;
+begin
+ select * into a from _acct(p_token);
+ if a.id is null then return jsonb_build_object('ok',false,'error','Client session is not valid.'); end if;
+ select * into a from accounts where id=a.id for update;
+ if a.status<>'active' or not (a.demo_mode or a.simulation_mode) then
+  return jsonb_build_object('ok',false,'error','Simulation is no longer enabled for this account.');
+ end if;
+ d:=coalesce((a.settings->>'ref')::numeric,1000);
+ insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_run,false),d,d,d)
+  on conflict(account_id) do update set run=excluded.run,updated_at=now();
+ return jsonb_build_object('ok',true,'run',coalesce(p_run,false));
+end $$;
+
 -- trading bot (MT4/MT5 EA) endpoints
 create or replace function ea_poll(p_no text,p_server text,p_code text) returns jsonb language plpgsql security definer set search_path=public as $$
 declare a accounts; c text;
 begin
  a:=_auth(p_no,p_server,p_code);
  if a.id is null then return jsonb_build_object('ok',false); end if;
+ select * into a from accounts where id=a.id for update;
+ if a.id is null then return jsonb_build_object('ok',false); end if;
  c:=a.cmd; update accounts set cmd=null,last_seen=now() where id=a.id;
- return jsonb_build_object('ok',true,'run',(a.run and a.status='active' and not a.demo_mode),'demo_mode',a.demo_mode,'settings',a.settings,'cmd',case when a.status<>'active' or a.demo_mode then 'close_all' else c end);
+ return jsonb_build_object('ok',true,'run',(a.run and a.status='active' and not a.demo_mode and not a.simulation_mode),'demo_mode',a.demo_mode,'simulation_mode',a.simulation_mode,'settings',a.settings,'cmd',case when a.status<>'active' or a.demo_mode or a.simulation_mode then 'close_all' else c end);
 end $$;
 
 create or replace function ea_report(p_no text,p_server text,p_code text,p_balance numeric,p_equity numeric,p_positions jsonb default '[]',p_trades jsonb default '[]') returns jsonb language plpgsql security definer set search_path=public as $$
@@ -279,7 +336,9 @@ declare a accounts; x jsonb;
 begin
  a:=_auth(p_no,p_server,p_code);
  if a.id is null then return jsonb_build_object('ok',false); end if;
- if a.demo_mode then return jsonb_build_object('ok',true,'ignored',true,'error','Demo mode is active; live reports are ignored.'); end if;
+ select * into a from accounts where id=a.id for update;
+ if a.id is null then return jsonb_build_object('ok',false); end if;
+ if a.demo_mode or a.simulation_mode then return jsonb_build_object('ok',true,'ignored',true,'error','Demo or simulation mode is active; live EA reports are ignored.'); end if;
  begin
   if jsonb_array_length(coalesce(p_positions,'[]'::jsonb))>200 or jsonb_array_length(coalesce(p_trades,'[]'::jsonb))>500 then
    return jsonb_build_object('ok',false,'error','Payload too large.'); end if;
@@ -306,12 +365,14 @@ grant select on demo_state,demo_positions,demo_trades to authenticated;
 revoke all on function admin_set_demo_mode(text,boolean) from public,anon;
 revoke all on function admin_set_demo_run(text,boolean) from public,anon;
 revoke all on function admin_close_demo_positions(text) from public,anon;
+revoke all on function admin_set_live_simulation(text,boolean) from public,anon;
 grant execute on function admin_set_demo_mode(text,boolean) to authenticated;
 grant execute on function admin_set_demo_run(text,boolean) to authenticated;
 grant execute on function admin_close_demo_positions(text) to authenticated;
+grant execute on function admin_set_live_simulation(text,boolean) to authenticated;
 revoke all on function client_demo_report(uuid,numeric,numeric,jsonb,jsonb) from public;
 
-grant execute on function client_login(text,text,text), client_state(uuid), client_save_settings(uuid,jsonb), client_set_run(uuid,boolean),
+grant execute on function client_login(text,text,text), client_state(uuid), client_save_settings(uuid,jsonb), client_set_run(uuid,boolean), client_set_simulation_run(uuid,boolean),
  ea_poll(text,text,text), ea_report(text,text,text,numeric,numeric,jsonb,jsonb), client_demo_report(uuid,numeric,numeric,jsonb,jsonb) to anon, authenticated;
 
 -- AFTER creating your admin user (Authentication > Users > Add user), run this with your email:

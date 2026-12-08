@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Scalpin EA · Precision Trade Control</title>
+<title>SCALPIN AI · Precision Trade Control</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 :root{--bg:#050f1a;--bg2:#0a4c52;--card:#0b1c29;--card2:#0c202f;--line:#14313f;--ac:#00e5ee;--acd:#0a3a45;--tx:#eaf6f8;--mut:#8aa4ae;--up:#2dd4a7;--dn:#ff5c85;--sh:none;--hd:'Space Grotesk','DM Sans',sans-serif}
@@ -19,6 +19,7 @@ header{display:flex;align-items:center;gap:11px;padding:17px 0;border-bottom:1px
 .mode-badge{display:flex;align-items:center;justify-content:center;width:12px;height:12px;flex:none}
 .mode-badge i{width:7px;height:7px;border-radius:50%;background:#ff9f43;box-shadow:0 0 7px #ff9f43}
 .mode-badge.live i{background:#2dd4a7;box-shadow:0 0 7px #2dd4a7}.mode-badge.offline i{background:#ff5c85;box-shadow:0 0 7px #ff5c85}
+.sim-notice{margin:0 0 12px;border:1px solid #76502b;background:#291f17;color:#ffb15c;border-radius:10px;padding:9px 12px;font:500 9px 'JetBrains Mono';letter-spacing:.04em}
 .eye{font:700 8.5px var(--hd);letter-spacing:.22em;color:var(--ac);text-transform:uppercase}
 .hero{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:25px 0 14px}.hero .eye{text-transform:none;margin-bottom:5px}
 h1{font:600 24px var(--hd);letter-spacing:-.05em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -122,8 +123,8 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 .ab.full{width:100%;height:49px;background:#12303d;color:var(--tx);margin-top:16px}[data-theme=light] .ab.full{background:var(--acd)}.ab.go{width:100%;height:52px;margin-top:35px;border-radius:14px}
 .hint{text-align:center;color:var(--mut);font-size:12.5px;margin-top:35px}
 </style></head><body><div class="wrap">
-<header><div class="logo"><img class="lg" alt="Scalpin EA" width="34" height="34"></div>
-<div class="brand"><b>Scalpin EA</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
+<header><div class="logo"><img class="lg" alt="SCALPIN AI" width="34" height="34"></div>
+<div class="brand"><b>SCALPIN AI</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
 <button class="kbd" id="kb">⌕ Navigate ⌘K</button>
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Refresh market data"><span class="dot" id="dot"></span></button></header>
 <section id="auth" hidden><div class="ah"><div class="eye">Precision Trade Control</div><h1>Trade at<br>the edge.</h1>
@@ -133,12 +134,13 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 <div id="app" hidden><div class="hero"><div><div class="eye">Precision Trade Control</div><h1>Scalpin <span class="chip">CONTROL CENTER</span></h1><div class="sync" id="sync"></div></div>
 <div class="acct"><i>◈</i><div style="min-width:0"><b>Hussein Abubakar</b><span>37130899 · PUPrime-Live6</span></div></div></div>
 <div class="link"><span><i>◆</i> Strategy link · Encrypted</span><span><i>◆</i> Market quotes / <span id="feed">Loading…</span></span></div>
+<div class="sim-notice" id="simNotice" hidden></div>
 <nav id="nav"></nav>
 <main>
 <section class="pn on" id="p0"></section><section class="pn" id="p1"></section><section class="pn" id="p2"></section><section class="pn" id="p3"></section>
 </main></div>
-<footer>© 2026 Scalpin EA · PRIVATE CLIENT PORTAL · Connected to your trading administrator</footer></div>
-<div class="splash" id="splash"><img class="lg" alt="Scalpin EA"></div><div class="pal" id="pal"><div id="palc"></div></div><div class="toast" id="toast"></div>
+<footer>© 2026 SCALPIN AI · PRIVATE CLIENT PORTAL · Connected to your trading administrator</footer></div>
+<div class="splash" id="splash"><img class="lg" alt="SCALPIN AI"></div><div class="pal" id="pal"><div id="palc"></div></div><div class="toast" id="toast"></div>
 <script>
 const SB={url:'__SB_URL__',key:'__SB_KEY__'};const LIVE=/^https?:/.test(SB.url);
 const $=s=>document.querySelector(s),f2=n=>Math.abs(n).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -150,9 +152,11 @@ const DEC={USDJPY:3,EURJPY:3,GBPJPY:3,XAUUSD:2,XAGUSD:3,BTCUSD:2,ETHUSD:2};
 const PIP={USDJPY:.01,EURJPY:.01,GBPJPY:.01,XAUUSD:.1,XAGUSD:.01,BTCUSD:1,ETHUSD:.1};
 const CON={XAUUSD:100,XAGUSD:5000,BTCUSD:1,ETHUSD:1};
 const px={},src={};INS.forEach(s=>{px[s]=BASE[s];src[s]='sim'});
-let live=false,demoMode=!LIVE,serverConnected=!LIVE,demoInitialized=false,demoRevision='',demoReportBusy=false,demoLastReport=0,demoErrorShown=false,pulling=false;
+let live=false,demoMode=!LIVE,simulationMode=false,serverConnected=!LIVE,demoInitialized=false,demoRevision='',demoReportBusy=false,demoLastReport=0,demoErrorShown=false,pulling=false;
 const demoDeviceId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
-function setModeBadge(mode){const badge=$('#modeBadge'),label=mode=='demo'?(LIVE?'DEMO MODE':'LOCAL DEMO'):mode=='live'?'LIVE DATA':'OFFLINE';badge.className='mode-badge '+mode;badge.setAttribute('aria-label',label)}
+function setModeBadge(mode){const badge=$('#modeBadge'),label=mode=='simulation'?'SIMULATION PLACEHOLDER':mode=='demo'?(LIVE?'DEMO MODE':'LOCAL DEMO'):mode=='live'?'LIVE DATA':'OFFLINE';badge.className='mode-badge '+(mode=='simulation'?'demo':mode);badge.setAttribute('aria-label',label)}
+const isSimulated=()=>demoMode||simulationMode;
+function updateSimulationNotice(){const notice=$('#simNotice');if(!notice)return;notice.hidden=!isSimulated();notice.textContent=simulationMode?'SIMULATION PLACEHOLDER ACTIVE · EA PAUSED · NOT LIVE TRADING':'DEMO MODE ACTIVE · NOT LIVE TRADING'}
 setModeBadge(LIVE?'offline':'demo');
 /* ---- state ---- */
 const dflt={lot:.2,ref:1000,max:3,ops:3,tp:60,cd:0,grp:true,ins:['XAUUSD']};
@@ -169,7 +173,7 @@ function openSetup(){const sym=A.ins[Math.floor(Math.random()*A.ins.length)],sid
   pos.unshift({id,sid,ticket:demoDeviceId+'-'+id,sym,side,lots,open:px[sym]+(side=='BUY'?spread:-spread)*0,t:now,life:5000+Math.random()*16000,born:Date.now()})}}
 function closeP(p){const v=+pnl(p).toFixed(2);bal+=v;cl++;if(v>0)wins++;curve.push(curve[curve.length-1]+v);if(curve.length>30)curve.shift();
  led.unshift({ticket:p.ticket||demoDeviceId+'-'+(++uid),sym:p.sym,side:p.side,lots:p.lots,t:new Date(),pl:v});if(led.length>60)led.pop();pos=pos.filter(x=>x!==p);lastClose=Date.now()}
-function tick(){if(LIVE&&(!demoMode||!serverConnected)){render();return}
+function tick(){if(LIVE&&(!(demoMode||simulationMode)||!serverConnected)){render();return}
  INS.forEach(s=>{const j=(src[s]=='live'?.00004:.00012);px[s]*=1+(Math.random()-.5)*j*2});
  if(running){
   pos.slice().forEach(p=>{const v=pnl(p),lim=A.tp*pips(p.sym)*.02*p.lots*(CON[p.sym]||(/JPY$/.test(p.sym)?100000/px[p.sym]:100000));
@@ -177,7 +181,7 @@ function tick(){if(LIVE&&(!demoMode||!serverConnected)){render();return}
   pos.forEach(p=>{p.mark=px[p.sym]});
   const setups=new Set(pos.map(p=>p.sid)).size,lim=A.grp?A.max:cap();
   if(setups<lim&&pos.length<cap()&&A.ins.length&&Date.now()-lastClose>=A.cd*60000&&Math.random()<.5)openSetup()}
- render();if(LIVE&&demoMode&&Date.now()-demoLastReport>=5000)persistDemoState()}
+ render();if(LIVE&&(demoMode||simulationMode)&&Date.now()-demoLastReport>=5000)persistDemoState()}
 /* ---- market data ---- */
 async function feed(){let ok=false;
  try{const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent('["PAXGUSDT","BTCUSDT","ETHUSDT"]'));const j=await r.json();
@@ -197,7 +201,7 @@ const dirty=()=>JSON.stringify(A)!=JSON.stringify(D);
 function stepper(k,u,step,min,dp){return `<div><label class="fl">${{lot:'Base lot',ref:'Reference balance',max:'Max setups',ops:'Orders per setup',tp:'TP / SL distance',cd:'Cooldown'}[k]}</label><div class="st2"><input data-k="${k}" inputmode="decimal" value="${D[k]}"><u>${u}</u><div class="sb"><button data-s="${k}" data-d="${step}" data-m="${min}">+</button><button data-s="${k}" data-d="-${step}" data-m="${min}">−</button></div></div></div>`}
 function sys(){const open=new Set(pos.map(p=>p.sid)).size,c=D.max*D.ops;
  return `<div class="eye">Trading settings</div><div class="sh" style="margin-top:8px"><div><h2>Configure strategy</h2><div class="sub">Adjust parameters and apply.</div></div></div>
-<div class="card eng"><div><small>ENGINE <span class="st ${running?'':'off'}">● ${running?'RUNNING':'STOPPED'}</span></small><h3>Scalpin EA</h3><div class="sub">${running?'Monitoring markets':'Engine paused'}</div></div><div><button class="pw ${running?'':'off'}" id="pw" aria-label="${running?'Stop':'Start'} engine"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button><div class="pwl">${running?'Stop':'Start'}</div></div></div>
+<div class="card eng"><div><small>ENGINE <span class="st ${running?'':'off'}">● ${running?'RUNNING':'STOPPED'}</span></small><h3>SCALPIN AI</h3><div class="sub">${running?'Monitoring markets':'Engine paused'}</div></div><div><button class="pw ${running?'':'off'}" id="pw" aria-label="${running?'Stop':'Start'} engine"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button><div class="pwl">${running?'Stop':'Start'}</div></div></div>
 <div class="card tri"><div><small>MARKETS</small><b>${pad(A.ins.length)}</b></div><div><small>POSITIONS</small><b>${pad(pos.length)}</b></div><div><small>LIMIT</small><b>${pad(cap())}</b></div></div>
 <div class="card"><div class="ph"><div class="eye">Parameters</div><h3>Trading settings</h3><div class="sub">Save to apply changes.</div></div><div class="sec"><i>01</i><div><b>Sizing</b><span>Lot and reference balance</span></div></div><div class="g2">${stepper('lot','lots',.1,.01)}${stepper('ref','USD',100,1)}</div>
 <div class="sec"><i>02</i><div><b>Limits</b><span>Setup and order controls</span></div></div><div class="g2">${stepper('max','setups',1,1)}${stepper('ops','orders',1,1)}</div>
@@ -207,13 +211,13 @@ function sys(){const open=new Set(pos.map(p=>p.sid)).size,c=D.max*D.ops;
 <div class="sec"><i>04</i><div><b>Instruments</b><span>Select markets</span></div></div><div class="ins">${INS.map(s=>`<button class="${D.ins.includes(s)?'on':''}" data-i="${s}">${D.ins.includes(s)?'✓':'+'} ${s}</button>`).join('')}</div>
 <div class="act"><span class="${dirty()?'d':''}"><i></i>${dirty()?'Unsaved changes':'Settings up to date'}</span><div><button class="btn s" id="rs">Reset</button><button class="btn p" id="sv">Save settings</button></div></div></div>
 <div class="card"><div class="eye">Status</div><h2 style="font-size:24px;margin:8px 0 6px">Current state</h2><div class="rows"><div><span>Strategy</span><b>${running?'Active':'Stopped'}</b></div><div><span>Open setups</span><b>${open}</b></div><div><span>Setup limit</span><b>${A.max}</b></div><div><span>Capacity</span><b>${pos.length}/${cap()} tickets</b></div><div><span>Cooldown</span><b>${A.cd?A.cd+' min':'No cooldown'}</b></div><div class="col"><span>Instruments</span><b class="m" style="color:var(--ac)">${A.ins.join(' · ')||'None'}</b></div></div></div>
-<div class="card note"><i>!</i><div><b>Note</b><div class="sub">Stopping closes managed positions.</div></div></div>
+<div class="card note"><i>!</i><div><b>Note</b><div class="sub">Bot trade states reflecting market states</div></div></div>
 <div class="card"><div class="eye">Account</div><h2 style="font-size:24px;margin:8px 0">Linked</h2><div class="sub">${(acct&&acct.name)||'Hussein Abubakar'} · ${AS()}</div><button class="eye" style="margin-top:22px" id="so">Sign out</button></div>`}
 function rowsHtml(a,open){if(!a.length)return '<div class="empty">No orders yet. Start the engine to open setups.</div>';
  return a.map(p=>{const v=open?pnl(p):p.pl,B=p.side=='BUY',d=dec(p.sym);return `<div class="row"><div class="ar ${B?'B':'S'}">${B?'↗':'↘'}</div><div class="l"><b>${p.sym}</b><em class="${B?'B':''}">${p.side}</em><div>${p.lots.toFixed(2)} lots · ${ts(p.t)}</div></div><div class="r"><b class="${v>=0?'up':'dn'}">${usd(v)}</b><div>${open?`Open ${p.open.toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d})} · Mark ${(p.mark||px[p.sym]).toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d})}`:'Completed'}</div></div></div>`}).join('')}
 function ana(){const fl=pos.reduce((s,p)=>s+pnl(p),0),wr=wins/cl*100,mn=Math.min(...curve),mx=Math.max(...curve),n=curve.length;
  const pts=curve.map((v,i)=>`${(i/(n-1))*600},${170-((v-mn)/(mx-mn||1))*150}`).join(' ');const C=2*Math.PI*44;
- return `<div class="sh"><div><div class="eye">Overview</div><h2 style="margin-top:8px">Performance</h2><div class="sub">Key metrics.</div></div><button class="pill" data-t="0">Settings</button></div>
+ return `<div class="sh"><div><div class="eye">Overview</div><h2 style="margin-top:8px">Performance</h2></div><button class="pill" data-t="0">Settings</button></div>
 <div class="mt"><div class="card"><span>Balance</span><b>${usd(bal)}</b><span>Account balance</span></div><div class="card"><span>Equity</span><b>${usd(bal+fl)}</b><span>Including open P/L</span></div><div class="card"><span>Floating P/L</span><b class="${fl>=0?'up':'dn'}">${usd(fl)}</b><span>Open positions</span></div><div class="card"><span>Open positions</span><b>${pos.length}</b><span>${new Set(pos.map(p=>p.sid)).size} active setups</span></div></div>
 <div class="card"><div class="eye">Results</div><h2 class="hc">Closed trades</h2><div class="sh" style="align-items:center;margin:22px 0 0"><div><div class="sub" style="margin:0 0 6px">Net P/L</div><div class="big">${usd(bal-dep)}</div><div class="sub" style="margin-top:6px">Closed</div></div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--line)" stroke-width="7"/><circle cx="50" cy="50" r="44" fill="none" stroke="var(--up)" opacity=".8" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C*wr/100} ${C}"/></svg><b>${wr.toFixed(1)}%<small>Win rate</small></b></div></div>
 <div class="ch"><svg viewBox="0 0 600 180" preserveAspectRatio="none"><polygon points="0,180 ${pts} 600,180" fill="var(--ac)" opacity=".18"/><polyline points="${pts}" fill="none" stroke="var(--ac)" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div>
@@ -228,7 +232,7 @@ function render(force){
 /* ---- events ---- */
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.dataset.t&&!t.closest('nav'))return go(+t.dataset.t);
- if(t.id=='pw'&&LIVE){const next=!running;rpc('client_set_run',{p_token:acct.token,p_run:next}).then(r=>{if(!r.ok)throw new Error(r.error||'Could not update engine');if(demoMode&&!next)pos.slice().forEach(closeP);running=next;render(true);if(demoMode)persistDemoState();else pull(true);toast(next?'Engine started':'Engine stopped')}).catch(e=>toast(e.message||'Could not reach the server'));toast(next?'Starting engine…':'Stopping engine…');return}if(t.id=='pw'){if(running){[...pos].forEach(closeP)}running=!running;toast(running?'Engine started':'Engine stopped, positions closed');return render(true)}
+ if(t.id=='pw'&&LIVE){const next=!running,simulated=isSimulated();rpc(simulated?'client_set_simulation_run':'client_set_run',{p_token:acct.token,p_run:next}).then(r=>{if(!r.ok)throw new Error(r.error||'Could not update engine');if(simulated&&!next)pos.slice().forEach(closeP);running=next;render(true);if(simulated)persistDemoState();else pull(true);toast(next?'Engine started':'Engine stopped')}).catch(e=>toast(e.message||'Could not reach the server'));toast(next?'Starting engine…':'Stopping engine…');return}if(t.id=='pw'){if(running){[...pos].forEach(closeP)}running=!running;toast(running?'Engine started':'Engine stopped, positions closed');return render(true)}
  if(t.dataset.s){const k=t.dataset.s,dp=k=='lot'?2:0;D[k]=Math.max(+t.dataset.m,+(+D[k]+ +t.dataset.d).toFixed(2));return render(true)}
  if(t.dataset.i){const s=t.dataset.i,i=D.ins.indexOf(s);i<0?D.ins.push(s):D.ins.splice(i,1);return render(true)}
  if(t.id=='grp'){D.grp=!D.grp;return render(true)}
@@ -247,14 +251,14 @@ addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key=='k'){e.preventD
 const rpc=async(fn,args)=>{const r=await fetch(SB.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:SB.key,...(/^eyJ/.test(SB.key)?{Authorization:'Bearer '+SB.key}:{})},body:JSON.stringify(args)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j};
 let dep=250;if(LIVE){led=[];pos=[];bal=0;cl=0;wins=0;running=false;curve=[0,0];dep=0}
 async function persistDemoState(){
- if(!LIVE||!demoMode||!serverConnected||!acct||!acct.token||demoReportBusy)return;
+ if(!LIVE||!isSimulated()||!serverConnected||!acct||!acct.token||demoReportBusy)return;
  demoReportBusy=true;demoLastReport=Date.now();
  try{
   const r=await rpc('client_demo_report',{p_token:acct.token,p_balance:bal,p_equity:bal+pos.reduce((sum,p)=>sum+pnl(p),0),
    p_positions:pos.map(p=>({ticket:p.ticket,sym:p.sym,side:p.side,lots:p.lots,open:p.open,mark:px[p.sym]||p.mark||p.open,profit:+pnl(p).toFixed(2),life:Math.round(p.life||10000),t:new Date(p.t).toISOString()})),
    p_trades:led.filter(p=>p.ticket).slice(0,60).map(p=>({ticket:p.ticket,sym:p.sym,side:p.side,lots:p.lots,pl:p.pl,t:new Date(p.t).toISOString()}))});
   if(!r.ok){
-   if(/demo mode is not enabled|demo engine was stopped/i.test(r.error||'')){await pull(true);return}
+   if(/simulation is no longer enabled|simulation is not enabled|demo mode is not enabled|engine was stopped/i.test(r.error||'')){await pull(true);return}
    serverConnected=false;setModeBadge('offline');
    if(!demoErrorShown){toast(r.error||'Demo data could not be saved');demoErrorShown=true}
    return
@@ -266,12 +270,12 @@ async function persistDemoState(){
 }
 async function pull(force){if(!LIVE||!acct||!acct.token||pulling)return;pulling=true;let r;try{r=await rpc('client_state',{p_token:acct.token})}catch(e){serverConnected=false;setModeBadge('offline');$('#feed').textContent='Connection unavailable';$('#dot').classList.add('sim');pulling=false;return}
  if(!r.ok||r.status!='active'){pulling=false;toast(r.ok?'Account suspended':'Session expired');return signOut()}
- serverConnected=true;const nextDemo=!!r.demo_mode,modeChanged=nextDemo!==demoMode;demoMode=nextDemo;setModeBadge(demoMode?'demo':'live');
+ serverConnected=true;const nextDemo=!!r.demo_mode,nextSimulation=!!r.simulation_mode,modeChanged=nextDemo!==demoMode||nextSimulation!==simulationMode;demoMode=nextDemo;simulationMode=nextSimulation;setModeBadge(simulationMode?'simulation':demoMode?'demo':'live');updateSimulationNotice();
  $('#feed').textContent=live?'Live quotes':'Simulated quotes';$('#dot').classList.toggle('sim',!live);const was=dirty();A={...dflt,...r.settings};if(!was)D={...A,ins:[...A.ins]};
  const nextRevision=r.demo_updated_at||'';
- if(!demoMode||force||modeChanged||!demoInitialized||nextRevision!==demoRevision){
+ if(!isSimulated()||force||modeChanged||!demoInitialized||nextRevision!==demoRevision){
   running=!!r.run;bal=+r.balance;cl=+r.closed;wins=+r.wins;dep=+r.deposit;
-  pos=(r.positions||[]).map((p,i)=>demoMode?({id:i,sid:i,ticket:p.ticket,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,t:new Date(p.t),born:Date.parse(p.t),life:+p.life||10000}):({id:i,sid:i,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,profit:+p.profit,t:new Date(p.t)}));
+  pos=(r.positions||[]).map((p,i)=>isSimulated()?({id:i,sid:i,ticket:p.ticket,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,t:new Date(p.t),born:Date.parse(p.t),life:+p.life||10000}):({id:i,sid:i,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,profit:+p.profit,t:new Date(p.t)}));
   led=(r.trades||[]).map(l=>({ticket:l.ticket,sym:l.sym,side:l.side,lots:+l.lots,pl:+l.pl,t:new Date(l.t)}));
   let s=0;curve=[0,...led.slice().reverse().map(l=>s+=l.pl)];if(curve.length<2)curve=[0,0];
  }
@@ -299,10 +303,10 @@ function login(){const e={};au.err=e;
  if(au.cd.length<4)e.cd='Enter the access code from your administrator.';
  if(Object.keys(e).length)return authRender();
  au.busy=true;authRender();
- const fin=ex=>{acct={no:au.no.trim(),sv:au.sv.trim(),...ex};demoMode=!LIVE;serverConnected=!LIVE;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.setItem('scalpin_acct',JSON.stringify(acct))}catch(x){}au.busy=false;au.cd='';au.show=false;route();toast('Account linked');if(LIVE)pull(true)};
+ const fin=ex=>{acct={no:au.no.trim(),sv:au.sv.trim(),...ex};demoMode=!LIVE;simulationMode=false;serverConnected=!LIVE;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.setItem('scalpin_acct',JSON.stringify(acct))}catch(x){}au.busy=false;au.cd='';au.show=false;route();toast('Account linked');if(LIVE)pull(true)};
  if(!LIVE)return void setTimeout(()=>fin({}),800);
  rpc('client_login',{p_no:au.no.trim(),p_server:au.sv.trim(),p_code:au.cd.trim()}).then(r=>{if(!r.ok){au.busy=false;au.err={cd:r.error};return authRender()}fin({token:r.token,name:r.name})}).catch(()=>{au.busy=false;au.err={cd:'Cannot reach the server. Check your connection.'};authRender()})}
-function signOut(){acct=null;demoMode=!LIVE;serverConnected=!LIVE;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.removeItem('scalpin_acct')}catch(e){}Object.assign(au,{step:1,no:'',sv:'',cd:'',err:{}});route();toast('Signed out')}
+function signOut(){acct=null;demoMode=!LIVE;simulationMode=false;serverConnected=!LIVE;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.removeItem('scalpin_acct')}catch(e){}Object.assign(au,{step:1,no:'',sv:'',cd:'',err:{}});route();toast('Signed out')}
 function route(){const on=!!acct;$('#app').hidden=!on;$('#auth').hidden=on;$('#dot').classList.toggle('off',!on);if(!on)setModeBadge(LIVE?'offline':'demo');
  if(on){document.querySelector('.acct span').textContent=AS();document.querySelector('.acct b').textContent=(acct&&acct.name)||'Hussein Abubakar';tab=0;go(0)}else authRender();scrollTo(0,0)}
 $('#auth').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;

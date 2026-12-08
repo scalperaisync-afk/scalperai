@@ -35,7 +35,7 @@ flowchart LR
   adminTrades -->|"sign-in + read-only tables"| auth
   adminTrades -->|"accounts, positions, trades"| api
 
-  clientApp -->|"client_login · client_state<br/>client_save_settings · client_set_run"| api
+  clientApp -->|"client_login · client_state<br/>client_save_settings · client_set_run<br/>client_demo_report · client_set_simulation_run"| api
   clientTrades -->|"client_login · client_state"| api
   ea -->|"ea_poll: fetch run/settings/command"| api
   ea -->|"ea_report: submit balance/positions/trades"| api
@@ -54,7 +54,7 @@ flowchart LR
   end
 ```
 
-In live mode, the client UI polls `client_state`; trade execution and trade reporting are expected to happen in the external EA. In local/demo mode, the client UI simulates positions and P/L in the browser. The market-data requests feed the client page and are not the source of live account positions.
+In live mode, the client UI polls `client_state`; trade execution and trade reporting are expected to happen in the external EA. In local/demo mode and the live-mode simulation placeholder, the client UI simulates positions and P/L in the browser. The market-data requests feed the client page and are not the source of live account positions.
 
 ## Repository map
 
@@ -63,7 +63,7 @@ In live mode, the client UI polls `client_state`; trade execution and trade repo
 | Admin app | `admin-index.html` | Admin login, client/account management, settings, orders, analytics, ledger; local demo or live Supabase mode. |
 | Client app | `client-index.html` | Client login, strategy controls, settings, positions, analytics and ledger; local simulation or live Supabase mode. |
 | Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
-| Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, live EA reports, and isolated per-account demo state/positions/trades. |
+| Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, live EA reports, and isolated per-account demo/simulation state, positions, and trades. |
 | Android packaging | `admin/package.json`, `admin/package-lock.json`, `client/package.json`, `client/package-lock.json`; matching `*-capacitor.config.json` | Separate Capacitor 9 dependencies, reproducible Node 24 installs and app IDs; Android minimum is API 26. |
 | CI | `.github/workflows/android.yml`, `codemagic.yaml`, `.github/scripts/` | GitHub Actions builds debug APKs and signed Android App Bundles; Codemagic builds debug APKs plus upload-key-signed release APKs and Play App Bundles for both apps. |
 | Additional workflow-like file | `build-apks.yml` | Root-level YAML; GitHub Actions only discovers workflow files under `.github/workflows/`. |
@@ -71,7 +71,7 @@ In live mode, the client UI polls `client_state`; trade execution and trade repo
 
 Both Android workflows package only `admin-index.html` or `client-index.html`; the separate trade-detail pages are not included in the APKs. The Codemagic Play release workflow produces AABs and directly installable release APKs signed with the configured upload keystore; the keystore is not committed. Google Play App Signing separately signs the APKs generated from uploaded AABs.
 
-Demo mode is per account. The admin enables it through an authenticated RPC; the client app then simulates and reports activity to `demo_state`, `demo_positions`, and `demo_trades`. Live EA polling is held stopped and live EA reports are ignored while the account is in demo mode. Demo records are not included in live client state or live tables.
+Demo mode and the live-mode simulation placeholder are per account. The admin enables them through authenticated RPCs; the client app simulates and reports activity to `demo_state`, `demo_positions`, and `demo_trades`. The placeholder is visibly labeled, sends a close-all request, and keeps EA polling stopped and live EA reports ignored. Verify the broker account is flat before enabling: an offline EA cannot receive the close command, and Supabase cannot check unreported broker positions. Both simulation modes require the client app to be open and connected, and their data is never included in live client state or live tables. Re-run `setup.sql` in Supabase before enabling either mode.
 
 ## Dependency graph coverage
 
