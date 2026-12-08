@@ -18,6 +18,10 @@ workflows:
           cp client-capacitor.config.json client/capacitor.config.json
           cp assets/icon-only.png admin/assets/icon-only.png
           cp assets/icon-only.png client/assets/icon-only.png
+          cp assets/icon-only.png admin/assets/icon-foreground.png
+          cp assets/icon-only.png client/assets/icon-foreground.png
+          cp assets/icon-background.svg admin/assets/icon-background.svg
+          cp assets/icon-background.svg client/assets/icon-background.svg
           cp assets/icon-only.png admin/www/assets/icon-only.png
           cp assets/icon-only.png client/www/assets/icon-only.png
       - name: Configure Supabase settings
@@ -32,7 +36,19 @@ workflows:
               cd "$app"
               npm ci --no-audit --no-fund
               npx cap add android
+              for density in ldpi mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+                rm -f "android/app/src/main/res/mipmap-$density/ic_launcher_foreground.png"
+                rm -f "android/app/src/main/res/mipmap-$density/ic_launcher_background.png"
+              done
+              rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+              rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
               npx --yes @capacitor/assets@4.0.0 generate --android
+              test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+              grep -q '@mipmap/ic_launcher_foreground' android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+              for density in ldpi mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+                test -f "android/app/src/main/res/mipmap-$density/ic_launcher_foreground.png"
+                test -f "android/app/src/main/res/mipmap-$density/ic_launcher_background.png"
+              done
               npx cap sync android
             )
           done
@@ -78,6 +94,10 @@ workflows:
           cp client-capacitor.config.json client/capacitor.config.json
           cp assets/icon-only.png admin/assets/icon-only.png
           cp assets/icon-only.png client/assets/icon-only.png
+          cp assets/icon-only.png admin/assets/icon-foreground.png
+          cp assets/icon-only.png client/assets/icon-foreground.png
+          cp assets/icon-background.svg admin/assets/icon-background.svg
+          cp assets/icon-background.svg client/assets/icon-background.svg
           cp assets/icon-only.png admin/www/assets/icon-only.png
           cp assets/icon-only.png client/www/assets/icon-only.png
       - name: Configure Supabase settings
@@ -92,7 +112,19 @@ workflows:
               cd "$app"
               npm ci --no-audit --no-fund
               npx cap add android
+              for density in ldpi mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+                rm -f "android/app/src/main/res/mipmap-$density/ic_launcher_foreground.png"
+                rm -f "android/app/src/main/res/mipmap-$density/ic_launcher_background.png"
+              done
+              rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+              rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
               npx --yes @capacitor/assets@4.0.0 generate --android
+              test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+              grep -q '@mipmap/ic_launcher_foreground' android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+              for density in ldpi mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+                test -f "android/app/src/main/res/mipmap-$density/ic_launcher_foreground.png"
+                test -f "android/app/src/main/res/mipmap-$density/ic_launcher_background.png"
+              done
               npx cap sync android
             )
           done
