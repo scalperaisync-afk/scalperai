@@ -11,13 +11,15 @@ workflows:
       - name: Stage admin and client web apps
         script: |
           set -euo pipefail
-          mkdir -p admin/www client/www admin/assets client/assets
+          mkdir -p admin/www/assets client/www/assets admin/assets client/assets
           cp admin-index.html admin/www/index.html
           cp client-index.html client/www/index.html
           cp admin-capacitor.config.json admin/capacitor.config.json
           cp client-capacitor.config.json client/capacitor.config.json
           cp assets/icon-only.png admin/assets/icon-only.png
           cp assets/icon-only.png client/assets/icon-only.png
+          cp assets/icon-only.png admin/www/assets/icon-only.png
+          cp assets/icon-only.png client/www/assets/icon-only.png
       - name: Configure Supabase settings
         script: |
           set -euo pipefail
@@ -69,13 +71,15 @@ workflows:
       - name: Stage admin and client web apps
         script: |
           set -euo pipefail
-          mkdir -p admin/www client/www admin/assets client/assets artifacts
+          mkdir -p admin/www/assets client/www/assets admin/assets client/assets artifacts
           cp admin-index.html admin/www/index.html
           cp client-index.html client/www/index.html
           cp admin-capacitor.config.json admin/capacitor.config.json
           cp client-capacitor.config.json client/capacitor.config.json
           cp assets/icon-only.png admin/assets/icon-only.png
           cp assets/icon-only.png client/assets/icon-only.png
+          cp assets/icon-only.png admin/www/assets/icon-only.png
+          cp assets/icon-only.png client/www/assets/icon-only.png
       - name: Configure Supabase settings
         script: |
           set -euo pipefail

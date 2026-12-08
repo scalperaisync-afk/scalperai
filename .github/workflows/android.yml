@@ -56,13 +56,14 @@ jobs:
 
       - name: Prepare app
         run: |
-          mkdir -p build/www
+          mkdir -p build/www/assets
           mkdir -p build/assets
           cp "${{ matrix.app }}-index.html" build/www/index.html
           cp "${{ matrix.app }}/package.json" build/package.json
           cp "${{ matrix.app }}/package-lock.json" build/package-lock.json
           cp "${{ matrix.app }}-capacitor.config.json" build/capacitor.config.json
           cp assets/icon-only.png build/assets/icon-only.png
+          cp assets/icon-only.png build/www/assets/icon-only.png
 
       - name: Inject Supabase settings
         working-directory: build
