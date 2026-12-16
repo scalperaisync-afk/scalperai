@@ -63,9 +63,10 @@ jobs:
           cp "${{ matrix.app }}/package-lock.json" build/package-lock.json
           cp "${{ matrix.app }}-capacitor.config.json" build/capacitor.config.json
           cp assets/icon-only.png build/assets/icon-only.png
-          cp assets/icon-only.png build/assets/icon-foreground.png
+          cp assets/icon-foreground.png build/assets/icon-foreground.png
           cp assets/icon-background.svg build/assets/icon-background.svg
-          cp assets/icon-only.png build/www/assets/icon-only.png
+          cp assets/intro-logo.png build/www/assets/intro-logo.png
+          cp assets/splash-screen.png build/www/assets/splash-screen.png
 
       - name: Inject Supabase settings
         working-directory: build

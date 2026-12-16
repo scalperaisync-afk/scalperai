@@ -94,7 +94,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 .logo{overflow:hidden;padding:0}.logo img{width:100%;height:100%;object-fit:cover;display:block}
 .dot.off{background:#8a929b;box-shadow:0 0 9px #8a929b}
 .splash{position:fixed;inset:0;z-index:30;background:#06111a;display:grid;place-items:center;transition:opacity .5s}.splash.h{opacity:0;pointer-events:none}
-.splash img{width:200px;height:200px;border-radius:40px;animation:pop .9s both}
+.splash img{width:100%;height:100%;object-fit:cover;animation:pop .9s both}
 @keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.splash img{animation:none}.splash{transition:none}}
 .ah{padding-top:34px}.ah .eye{display:flex;align-items:center;gap:13px;font-size:10.5px;letter-spacing:.3em}.ah .eye::before{content:"";width:40px;height:1px;background:var(--ac)}
@@ -132,9 +132,11 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Sync now"><span class="dot off" id="dot"></span></button></header>
 <section id="gate" hidden></section>
 <div id="app" hidden><div class="link"><span><i>◆</i> Admin session</span><span><i>◆</i> <span id="mode">Local data</span></span></div><nav id="nav"></nav><main id="main" style="padding-top:2px"></main></div>
-<footer>© 2026 SCALPIN ADMIN · ADMIN CONSOLE · Authorized administrators only</footer></div><div class="toast" id="toast"></div>
+<footer>© 2026 SCALPIN ADMIN · ADMIN CONSOLE · Authorized administrators only</footer></div><div class="splash" id="splash"><img src="assets/splash-screen.png" alt="SCALPIN ADMIN"></div><div class="toast" id="toast"></div>
 <script>
-const LOGO='assets/icon-only.png';document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);
+const LOGO='assets/intro-logo.png';document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);
+const spl=document.getElementById('splash');const endSpl=()=>{spl.classList.add('h');setTimeout(()=>spl.remove(),600)};
+spl.onclick=endSpl;setTimeout(endSpl,2000);
 
 const SB={url:'__SB_URL__',key:'__SB_KEY__'};const LIVE=/^https?:/.test(SB.url);
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

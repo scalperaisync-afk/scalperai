@@ -18,12 +18,14 @@ workflows:
           cp client-capacitor.config.json client/capacitor.config.json
           cp assets/icon-only.png admin/assets/icon-only.png
           cp assets/icon-only.png client/assets/icon-only.png
-          cp assets/icon-only.png admin/assets/icon-foreground.png
-          cp assets/icon-only.png client/assets/icon-foreground.png
+          cp assets/icon-foreground.png admin/assets/icon-foreground.png
+          cp assets/icon-foreground.png client/assets/icon-foreground.png
           cp assets/icon-background.svg admin/assets/icon-background.svg
           cp assets/icon-background.svg client/assets/icon-background.svg
-          cp assets/icon-only.png admin/www/assets/icon-only.png
-          cp assets/icon-only.png client/www/assets/icon-only.png
+          cp assets/intro-logo.png admin/www/assets/intro-logo.png
+          cp assets/intro-logo.png client/www/assets/intro-logo.png
+          cp assets/splash-screen.png admin/www/assets/splash-screen.png
+          cp assets/splash-screen.png client/www/assets/splash-screen.png
       - name: Configure Supabase settings
         script: |
           set -euo pipefail
@@ -94,12 +96,14 @@ workflows:
           cp client-capacitor.config.json client/capacitor.config.json
           cp assets/icon-only.png admin/assets/icon-only.png
           cp assets/icon-only.png client/assets/icon-only.png
-          cp assets/icon-only.png admin/assets/icon-foreground.png
-          cp assets/icon-only.png client/assets/icon-foreground.png
+          cp assets/icon-foreground.png admin/assets/icon-foreground.png
+          cp assets/icon-foreground.png client/assets/icon-foreground.png
           cp assets/icon-background.svg admin/assets/icon-background.svg
           cp assets/icon-background.svg client/assets/icon-background.svg
-          cp assets/icon-only.png admin/www/assets/icon-only.png
-          cp assets/icon-only.png client/www/assets/icon-only.png
+          cp assets/intro-logo.png admin/www/assets/intro-logo.png
+          cp assets/intro-logo.png client/www/assets/intro-logo.png
+          cp assets/splash-screen.png admin/www/assets/splash-screen.png
+          cp assets/splash-screen.png client/www/assets/splash-screen.png
       - name: Configure Supabase settings
         script: |
           set -euo pipefail

@@ -1,6 +1,6 @@
 {
   "appId": "com.scalpin.client",
-  "appName": "SCALPIN AI",
+  "appName": "SCALPIN EA",
   "webDir": "www",
   "server": {
     "androidScheme": "https"

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SCALPIN AI · Precision Trade Control</title>
+<title>SCALPIN EA · Precision Trade Control</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 :root{--bg:#050f1a;--bg2:#0a4c52;--card:#0b1c29;--card2:#0c202f;--line:#14313f;--ac:#00e5ee;--acd:#0a3a45;--tx:#eaf6f8;--mut:#8aa4ae;--up:#2dd4a7;--dn:#ff5c85;--sh:none;--hd:'Space Grotesk','DM Sans',sans-serif}
@@ -94,7 +94,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 .logo{overflow:hidden;padding:0}.logo img{width:100%;height:100%;object-fit:cover;display:block}
 .dot.off{background:#8a929b;box-shadow:0 0 9px #8a929b}
 .splash{position:fixed;inset:0;z-index:30;background:#06111a;display:grid;place-items:center;transition:opacity .5s}.splash.h{opacity:0;pointer-events:none}
-.splash img{width:200px;height:200px;border-radius:40px;animation:pop .9s both}
+.splash img{width:100%;height:100%;object-fit:cover;animation:pop .9s both}
 @keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.splash img{animation:none}.splash{transition:none}}
 .ah{padding-top:34px}.ah .eye{display:flex;align-items:center;gap:13px;font-size:10.5px;letter-spacing:.3em}.ah .eye::before{content:"";width:40px;height:1px;background:var(--ac)}
@@ -122,8 +122,8 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 .ab.full{width:100%;height:49px;background:#12303d;color:var(--tx);margin-top:16px}[data-theme=light] .ab.full{background:var(--acd)}.ab.go{width:100%;height:52px;margin-top:35px;border-radius:14px}
 .hint{text-align:center;color:var(--mut);font-size:12.5px;margin-top:35px}
 </style></head><body><div class="wrap">
-<header><div class="logo"><img class="lg" alt="SCALPIN AI" width="34" height="34"></div>
-<div class="brand"><b>SCALPIN AI</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
+<header><div class="logo"><img class="lg" alt="SCALPIN EA" width="34" height="34"></div>
+<div class="brand"><b>SCALPIN EA</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
 <button class="kbd" id="kb">⌕ Navigate ⌘K</button>
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Refresh market data"><span class="dot off" id="dot" role="status" aria-label="Market status unknown"></span></button></header>
 <section id="auth" hidden><div class="ah"><div class="eye">Precision Trade Control</div><h1>Trade at<br>the edge.</h1>
@@ -137,8 +137,8 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 <main>
 <section class="pn on" id="p0"></section><section class="pn" id="p1"></section><section class="pn" id="p2"></section><section class="pn" id="p3"></section>
 </main></div>
-<footer>© 2026 SCALPIN AI · PRIVATE CLIENT PORTAL · Connected to your trading administrator</footer></div>
-<div class="splash" id="splash"><img class="lg" alt="SCALPIN AI"></div><div class="pal" id="pal"><div id="palc"></div></div><div class="toast" id="toast"></div>
+<footer>© 2026 SCALPIN EA · PRIVATE CLIENT PORTAL · Connected to your trading administrator</footer></div>
+<div class="splash" id="splash"><img src="assets/splash-screen.png" alt="SCALPIN EA"></div><div class="pal" id="pal"><div id="palc"></div></div><div class="toast" id="toast"></div>
 <script>
 const SB={url:'__SB_URL__',key:'__SB_KEY__'};const LIVE=/^https?:/.test(SB.url);
 const $=s=>document.querySelector(s),f2=n=>Math.abs(n).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -198,7 +198,7 @@ const dirty=()=>JSON.stringify(A)!=JSON.stringify(D);
 function stepper(k,u,step,min,dp){return `<div><label class="fl">${{lot:'Base lot',ref:'Reference balance',max:'Max setups',ops:'Orders per setup',tp:'TP / SL distance',cd:'Cooldown'}[k]}</label><div class="st2"><input data-k="${k}" inputmode="decimal" value="${D[k]}"><u>${u}</u><div class="sb"><button data-s="${k}" data-d="${step}" data-m="${min}">+</button><button data-s="${k}" data-d="-${step}" data-m="${min}">−</button></div></div></div>`}
 function sys(){const open=new Set(pos.map(p=>p.sid)).size,c=D.max*D.ops;
  return `<div class="eye">Trading settings</div><div class="sh" style="margin-top:8px"><div><h2>Configure strategy</h2><div class="sub">Adjust parameters and apply.</div></div></div>
-<div class="card eng"><div><small>ENGINE <span class="st ${running?'':'off'}">● ${running?'RUNNING':'STOPPED'}</span></small><h3>SCALPIN AI</h3><div class="sub">${running?'Monitoring markets':'Engine paused'}</div></div><div><button class="pw ${running?'':'off'}" id="pw" aria-label="${running?'Stop':'Start'} engine"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button><div class="pwl">${running?'Stop':'Start'}</div></div></div>
+<div class="card eng"><div><small>ENGINE <span class="st ${running?'':'off'}">● ${running?'RUNNING':'STOPPED'}</span></small><h3>SCALPIN EA</h3><div class="sub">${running?'Monitoring markets':'Engine paused'}</div></div><div><button class="pw ${running?'':'off'}" id="pw" aria-label="${running?'Stop':'Start'} engine"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button><div class="pwl">${running?'Stop':'Start'}</div></div></div>
 <div class="card tri"><div><small>MARKETS</small><b>${pad(A.ins.length)}</b></div><div><small>POSITIONS</small><b>${pad(pos.length)}</b></div><div><small>LIMIT</small><b>${pad(cap())}</b></div></div>
 <div class="card"><div class="ph"><div class="eye">Parameters</div><h3>Trading settings</h3><div class="sub">Save to apply changes.</div></div><div class="sec"><i>01</i><div><b>Sizing</b><span>Lot and reference balance</span></div></div><div class="g2">${stepper('lot','lots',.1,.01)}${stepper('ref','USD',100,1)}</div>
 <div class="sec"><i>02</i><div><b>Limits</b><span>Setup and order controls</span></div></div><div class="g2">${stepper('max','setups',1,1)}${stepper('ops','orders',1,1)}</div>
@@ -278,7 +278,7 @@ async function pull(force){if(!LIVE||!acct||!acct.token||pulling)return;pulling=
  }
  demoInitialized=true;demoRevision=nextRevision;render(!was);pulling=false}
 setInterval(()=>{if(LIVE)pull()},4000);
-const LOGO='assets/icon-only.png';
+const LOGO='assets/intro-logo.png';
 document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);
 const BR=['Other','PUPrime','Exness','IC Markets','XM','FBS','HFM','Pepperstone'],PL=['MetaTrader 5','MetaTrader 4','cTrader'];
 const au={step:1,br:'Other',pl:'MetaTrader 5',env:'Android',no:'',sv:'',cd:'',show:false,err:{},busy:false};

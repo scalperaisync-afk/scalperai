@@ -1,6 +1,6 @@
 # Scalpin architecture map
 
-This map describes the tracked repository as it exists today. The admin and client pages support both local/demo behavior and a Supabase-backed live mode. The MetaTrader expert advisor (EA) is an external dependency: this repository defines its database RPC contract, but does not contain its implementation.
+This map describes the tracked repository as it exists today. The admin and client pages support both local/demo behavior and a Supabase-backed live mode. The live reporting EA remains external; the repository includes a read-only MT5 mirror and a separate MT5 position copier.
 
 ## Runtime flow
 
@@ -22,7 +22,9 @@ flowchart LR
     db[("PostgreSQL<br/>accounts · positions · trades<br/>admins · client_sessions · login_fails")]
   end
 
-  ea["External MT4/MT5 EA<br/>not included in this repository"]
+  ea["External live trading/reporting EA"]
+  mirror["Read-only MT5 mirror<br/>mt5/ScalpinMirror.mq5"]
+  copier["MT5 DB position copier<br/>mt5/ScalpinExecutor.mq5"]
   market["Market data APIs<br/>Binance · open.er-api"]
 
   admin --> adminApp
@@ -37,6 +39,8 @@ flowchart LR
 
   clientApp -->|"client_login · client_state<br/>client_save_settings · client_set_run<br/>client_demo_report · client_set_simulation_run"| api
   clientTrades -->|"client_login · client_state"| api
+  mirror -->|"client_login · client_state"| api
+  copier -->|"client_login · client_state"| api
   ea -->|"ea_poll: fetch run/settings/command"| api
   ea -->|"ea_report: submit balance/positions/trades"| api
 
@@ -54,7 +58,7 @@ flowchart LR
   end
 ```
 
-In live mode, the client UI polls `client_state`; trade execution and trade reporting are expected to happen in the external EA. In local/demo mode and the live-mode simulation placeholder, the client UI simulates positions and P/L in the browser. The market-data requests feed the client page and are not the source of live account positions.
+In live mode, the client UI polls `client_state`; trade execution and trade reporting for the connected Scalpin account are expected to happen in the external EA. The read-only mirror displays that RPC's results. The separate DB copier also reads `client_state` and reconciles positions on its attached MT5 account; it does not report those copied trades back to Scalpin. In local/demo mode and the live-mode simulation placeholder, the client UI simulates positions and P/L in the browser. The market-data requests feed the client page and are not the source of live account positions.
 
 ## Repository map
 
@@ -63,6 +67,8 @@ In live mode, the client UI polls `client_state`; trade execution and trade repo
 | Admin app | `admin-index.html` | Admin login, client/account management, settings, orders, analytics, ledger; local demo or live Supabase mode. |
 | Client app | `client-index.html` | Client login, strategy controls, settings, positions, analytics and ledger; local simulation or live Supabase mode. |
 | Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
+| MT5 mirror | `mt5/ScalpinMirror.mq5` | Read-only MT5 panel backed by `client_login` and `client_state`; no order execution or report writes. |
+| MT5 copier | `mt5/ScalpinExecutor.mq5` | Demo-only-by-default MT5 position copier backed by `client_login` and `client_state`; reconciles copied trades locally. |
 | Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, live EA reports, and isolated per-account demo/simulation state, positions, and trades. |
 | Android packaging | `admin/package.json`, `admin/package-lock.json`, `client/package.json`, `client/package-lock.json`; matching `*-capacitor.config.json` | Separate Capacitor 9 dependencies, reproducible Node 24 installs and app IDs; Android minimum is API 26. |
 | CI | `.github/workflows/android.yml`, `codemagic.yaml`, `.github/scripts/` | GitHub Actions builds debug APKs and signed Android App Bundles; Codemagic builds debug APKs plus upload-key-signed release APKs and Play App Bundles for both apps. |

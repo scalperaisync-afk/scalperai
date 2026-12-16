@@ -5,7 +5,7 @@ The GitHub Actions workflow at `.github/workflows/android.yml` assembles the adm
 
 The root-level `codemagic.yaml` defines the **Scalpin Android APKs** workflow. It builds debug APKs for both apps and uses the same Supabase placeholder injection as GitHub Actions. In Codemagic, create an environment variable group named `scalpin-supabase` with `SUPABASE_URL` (an `https://` project URL) and `SUPABASE_ANON_KEY` (the public anon/publishable key), then add that group to the application. Do not use a Supabase service-role key in a client build. The artifacts are named `scalpin-admin-debug.apk` and `scalpin-client-debug.apk`.
 
-The Android launcher names are **SCALPIN ADMIN** and **SCALPIN AI**. The build workflows generate both legacy and adaptive Android launcher icons from the shared 1024×1024 `assets/icon-only.png` emblem, without the wordmark. The adaptive icon uses `assets/icon-background.svg` behind the logo, and the workflows verify the generated launcher layers before building. The emblem is also copied into each app's web assets for the in-app logo.
+The Android launcher names are **SCALPIN ADMIN** and **SCALPIN EA**. Both apps use the supplied brand artwork: `assets/icon-only.png` for the launcher icon, `assets/icon-foreground.png` for the adaptive icon foreground, `assets/intro-logo.png` for in-app branding, and `assets/splash-screen.png` for the in-app opening splash. Android builds stage these assets for both apps and generate the launcher layers through Capacitor Assets.
 
 The **Scalpin Android Play Release** Codemagic workflow builds upload-key-signed AABs and release APKs for both apps using the `scalpin-play-upload` Android signing reference. Attach a `scalpin-play-release` environment group containing `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. If neither app has ever been uploaded to Play Console, start with version code `1`; otherwise choose a code higher than the latest code used by either listing. Increase the code for each later Play upload. Upload the AABs to Play Console; Google Play App Signing signs the APKs delivered to testers and users. The `scalpin-admin-upload-signed-release.apk` and `scalpin-client-upload-signed-release.apk` artifacts are signed with your upload key and can be installed directly, but Android may still require allowing installs from the app used to open them and may show a Play Protect warning. Signing does not bypass Android's sideloading protections.
 
@@ -27,6 +27,25 @@ Pushes and pull requests build debug APKs for testing. A manual workflow run can
 On Windows, create the Base64 secret with `[Convert]::ToBase64String([IO.File]::ReadAllBytes('<path-to-keystore>'))` in PowerShell, then add the output directly to GitHub Actions secrets. Do not paste it into chat or commit it.
 
 Also configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` as before. The new upload keystore and its locally stored secret values are in your session files folder; use the keystore's Base64 value for `ANDROID_UPLOAD_KEYSTORE_BASE64` and the matching values for the other three secrets. Keep the keystore outside the repository and back it up securely. The workflow assigns an increasing version code from its run number and verifies the generated Capacitor 9 Android minimum is API 26. Google Play App Signing should be enabled when setting up each app in Play Console; Play then signs the APKs delivered to users. Use the Play internal-testing track to test release builds rather than sharing a debug APK as a store release.
+
+## MetaTrader 5 read-only mirror
+
+The source is [mt5/ScalpinMirror.mq5](mt5/ScalpinMirror.mq5). It only calls the existing `client_login` and `client_state` RPCs. `client_state` returns live data or the account's stored demo/simulation state according to the mode set in the app; the mirror does not create simulated data, submit reports, or send trading commands. No app or database schema change is needed when these RPCs are already deployed.
+
+1. In MT5, choose **File > Open Data Folder**. Copy `mt5/ScalpinMirror.mq5` into `MQL5\Experts\ScalpinMirror\`.
+2. Press **F4** to open MetaEditor, open the copied file, and compile it with **F7**.
+3. In MT5, open **Tools > Options > Expert Advisors**, enable **Allow WebRequest for listed URL**, and add your Supabase project URL (for example, `https://your-project.supabase.co`).
+4. Open a chart, find **ScalpinMirror** in the Navigator under **Expert Advisors**, and attach it. Set `SB_URL`, `SB_KEY`, `AccountNo`, `ServerName`, and `AccessCode` in its Inputs.
+
+Use the public anon/publishable Supabase key only; never use a service-role key. Enter the same account number, server, and access code used by the Scalpin client. The app must remain open and connected to produce ongoing demo/simulation updates; the mirror displays only the state the database currently returns. The first login creates a read session, but the mirror does not write account, position, or trade data. If MetaTrader reports WebRequest error 4014, recheck the allowed URL.
+
+## MetaTrader 5 DB position copier
+
+The separate copier source is [mt5/ScalpinExecutor.mq5](mt5/ScalpinExecutor.mq5). It logs in with the Scalpin account credentials, reads `client_state`, and reconciles the returned positions with positions on the attached MT5 account. Unlike the mirror, **this EA places and closes MT5 trades**. It does not modify the Scalpin app or report its MT5 trades back to the database.
+
+Install and compile it using the same MT5 Data Folder and MetaEditor steps above. In MT5, enable **Allow Algo Trading** and **Allow WebRequest for listed URL**, add the Supabase project URL, then set the copier's `SB_URL`, public anon/publishable `SB_KEY`, `AccountNo`, `ServerName`, and `AccessCode`. It requires an MT5 hedging account. Keep `DemoOnly=true`; by default it refuses to initialize on a real account. The existing lot cap, max-open limit, signal-age check, emergency stop option, and daily-loss halt remain in place. `TestMode` generates fake signals that can open demo trades; keep it off for DB copying.
+
+The copier continues to depend on the app's Supabase `client_state` RPC; it does not generate an independent strategy. Copying Scalpin demo/simulation positions is disabled by default. To test those positions on an MT5 demo account, set `CopySimulationToDemo=true` in the EA Inputs. This option independently refuses to run on a real MT5 account, even if `DemoOnly` is turned off. The source engine must also be running and report positions. The database and app remain unchanged.
 
 ## Trade detail views
 - Admin monitor: [admin-trades.html](admin-trades.html) — administrator sign-in, client filtering, open positions, and closed trade history.
