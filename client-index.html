@@ -93,10 +93,8 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 [hidden]{display:none!important}
 .logo{overflow:hidden;padding:0}.logo img{width:100%;height:100%;object-fit:cover;display:block}
 .dot.off{background:#8a929b;box-shadow:0 0 9px #8a929b}
-.splash{position:fixed;inset:0;z-index:30;background:#06111a;display:grid;place-items:center;transition:opacity .5s}.splash.h{opacity:0;pointer-events:none}
-.splash img{width:100%;height:100%;object-fit:cover;animation:pop .9s both}
-@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.splash img{animation:none}.splash{transition:none}}
+.splash{position:fixed;inset:0;z-index:30;background:#01081a;display:grid;place-items:center}
+.splash img{width:100%;height:100%;object-fit:cover}
 .ah{padding-top:34px}.ah .eye{display:flex;align-items:center;gap:13px;font-size:10.5px;letter-spacing:.3em}.ah .eye::before{content:"";width:40px;height:1px;background:var(--ac)}
 .ah h1{font:700 42px/40px var(--hd);letter-spacing:-.075em;text-transform:uppercase;display:block;margin:26px 0 22px}
 .lead{font-size:13px;line-height:20px;color:var(--mut);max-width:272px}
@@ -313,8 +311,7 @@ $('#auth').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
 $('#auth').addEventListener('input',e=>{const k=e.target.dataset.f;if(k){au[k]=e.target.value;if(au.err[k]){delete au.err[k];e.target.closest('.fb').classList.remove('err');const m=e.target.closest('.fld').querySelector('.em');if(m)m.remove()}}});
 $('#auth').addEventListener('change',e=>{if(e.target.id=='broker')au.br=e.target.value;if(e.target.id=='plat')au.pl=e.target.value});
 $('#auth').addEventListener('keydown',e=>{if(e.key=='Enter'&&au.step==2&&e.target.matches('input'))login()});
-const spl=$('#splash');const endSpl=()=>{spl.classList.add('h');setTimeout(()=>spl.remove(),600)};
-spl.onclick=endSpl;setTimeout(endSpl,2000);route();
+const spl=$('#splash');setTimeout(()=>spl.remove(),2000);route();
 if(LIVE)pull();/* ---- boot ---- */
 feed().then(()=>{nav();render(true)});nav();render(true);
 setInterval(tick,1500);setInterval(feed,20000);
