@@ -93,8 +93,6 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 [hidden]{display:none!important}
 .logo{overflow:hidden;padding:0}.logo img{width:100%;height:100%;object-fit:cover;display:block}
 .dot.off{background:#8a929b;box-shadow:0 0 9px #8a929b}
-.splash{position:fixed;inset:0;z-index:30;background:#01081a;display:grid;place-items:center}
-.splash img{width:100%;height:100%;object-fit:cover}
 .ah{padding-top:34px}.ah .eye{display:flex;align-items:center;gap:13px;font-size:10.5px;letter-spacing:.3em}.ah .eye::before{content:"";width:40px;height:1px;background:var(--ac)}
 .ah h1{font:700 42px/40px var(--hd);letter-spacing:-.075em;text-transform:uppercase;display:block;margin:26px 0 22px}
 .lead{font-size:13px;line-height:20px;color:var(--mut);max-width:272px}
@@ -130,10 +128,9 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Sync now"><span class="dot off" id="dot"></span></button></header>
 <section id="gate" hidden></section>
 <div id="app" hidden><div class="link"><span><i>◆</i> Admin session</span><span><i>◆</i> <span id="mode">Local data</span></span></div><nav id="nav"></nav><main id="main" style="padding-top:2px"></main></div>
-<footer>© 2026 SCALPIN ADMIN · ADMIN CONSOLE · Authorized administrators only</footer></div><div class="splash" id="splash"><img src="assets/splash-screen.jpg" alt="SCALPIN ADMIN"></div><div class="toast" id="toast"></div>
+<footer>© 2026 SCALPIN ADMIN · ADMIN CONSOLE · Authorized administrators only</footer></div><div class="toast" id="toast"></div>
 <script>
 const LOGO='assets/icon-only.png';document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);
-const spl=document.getElementById('splash');setTimeout(()=>spl.remove(),2000);
 
 const SB={url:'__SB_URL__',key:'__SB_KEY__'};const LIVE=/^https?:/.test(SB.url);
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

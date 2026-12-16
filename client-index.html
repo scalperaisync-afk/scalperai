@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SCALPIN EA · Precision Trade Control</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -93,8 +93,6 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 [hidden]{display:none!important}
 .logo{overflow:hidden;padding:0}.logo img{width:100%;height:100%;object-fit:cover;display:block}
 .dot.off{background:#8a929b;box-shadow:0 0 9px #8a929b}
-.splash{position:fixed;inset:0;z-index:30;background:#01081a;display:grid;place-items:center}
-.splash img{width:100%;height:100%;object-fit:cover}
 .ah{padding-top:34px}.ah .eye{display:flex;align-items:center;gap:13px;font-size:10.5px;letter-spacing:.3em}.ah .eye::before{content:"";width:40px;height:1px;background:var(--ac)}
 .ah h1{font:700 42px/40px var(--hd);letter-spacing:-.075em;text-transform:uppercase;display:block;margin:26px 0 22px}
 .lead{font-size:13px;line-height:20px;color:var(--mut);max-width:272px}
@@ -136,7 +134,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 <section class="pn on" id="p0"></section><section class="pn" id="p1"></section><section class="pn" id="p2"></section><section class="pn" id="p3"></section>
 </main></div>
 <footer>© 2026 SCALPIN EA · PRIVATE CLIENT PORTAL · Connected to your trading administrator</footer></div>
-<div class="splash" id="splash"><img src="assets/splash-screen.jpg" alt="SCALPIN EA"></div><div class="pal" id="pal"><div id="palc"></div></div><div class="toast" id="toast"></div>
+<div class="pal" id="pal"><div id="palc"></div></div><div class="toast" id="toast"></div>
 <script>
 const SB={url:'__SB_URL__',key:'__SB_KEY__'};const LIVE=/^https?:/.test(SB.url);
 const $=s=>document.querySelector(s),f2=n=>Math.abs(n).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -311,7 +309,7 @@ $('#auth').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
 $('#auth').addEventListener('input',e=>{const k=e.target.dataset.f;if(k){au[k]=e.target.value;if(au.err[k]){delete au.err[k];e.target.closest('.fb').classList.remove('err');const m=e.target.closest('.fld').querySelector('.em');if(m)m.remove()}}});
 $('#auth').addEventListener('change',e=>{if(e.target.id=='broker')au.br=e.target.value;if(e.target.id=='plat')au.pl=e.target.value});
 $('#auth').addEventListener('keydown',e=>{if(e.key=='Enter'&&au.step==2&&e.target.matches('input'))login()});
-const spl=$('#splash');setTimeout(()=>spl.remove(),2000);route();
+route();
 if(LIVE)pull();/* ---- boot ---- */
 feed().then(()=>{nav();render(true)});nav();render(true);
 setInterval(tick,1500);setInterval(feed,20000);

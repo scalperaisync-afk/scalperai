@@ -66,7 +66,7 @@ jobs:
           cp assets/icon-foreground.png build/assets/icon-foreground.png
           cp assets/icon-background.svg build/assets/icon-background.svg
           cp assets/icon-only.png build/www/assets/icon-only.png
-          cp assets/splash-screen.jpg build/www/assets/splash-screen.jpg
+          cp assets/splash.png build/assets/splash.png
 
       - name: Inject Supabase settings
         working-directory: build
