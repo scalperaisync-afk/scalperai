@@ -67,6 +67,7 @@ jobs:
           cp assets/icon-background.svg build/assets/icon-background.svg
           cp assets/icon-only.png build/www/assets/icon-only.png
           cp assets/splash.png build/assets/splash.png
+          cp assets/android-splash-icon.png build/assets/android-splash-icon.png
 
       - name: Inject Supabase settings
         working-directory: build
@@ -87,6 +88,7 @@ jobs:
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           npx --yes @capacitor/assets@4.0.0 generate --android
+          bash "$GITHUB_WORKSPACE/.github/scripts/configure-android-splash.sh" android/app/src/main/res assets/android-splash-icon.png
           test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           grep -q '@mipmap/ic_launcher_foreground' android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           for density in ldpi mdpi hdpi xhdpi xxhdpi xxxhdpi; do
