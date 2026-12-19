@@ -58,7 +58,7 @@ flowchart LR
   end
 ```
 
-In live mode, the client UI polls `client_state`; trade execution and trade reporting for the connected Scalpin account are expected to happen in the external EA. The read-only mirror displays that RPC's results. The separate DB copier also reads `client_state` and reconciles positions on its attached MT5 account; it does not report those copied trades back to Scalpin. In local/demo mode and the live-mode simulation placeholder, the client UI simulates positions and P/L in the browser. The market-data requests feed the client page and are not the source of live account positions.
+In live mode, the client UI polls `client_state`; the website polls every two seconds and earlier APK builds every four seconds. Trade execution and trade reporting for the connected Scalpin account are expected to happen in the external EA. The read-only mirror displays that RPC's results. The separate DB copier also reads `client_state` and reconciles positions on its attached MT5 account; it does not report those copied trades back to Scalpin. In demo and live-mode simulation, one connected client holds a renewable database lease and writes simulation state while all client versions read the shared state through `client_state`. Earlier APK builds renew the lease through a compatibility RPC. The simulation stops advancing when no client is open. The market-data requests feed the client page and are not the source of live account positions.
 
 ## Repository map
 

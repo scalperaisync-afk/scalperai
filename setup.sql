@@ -1,4 +1,4 @@
--- Scalpin EA: Supabase setup v2. Safe to re-run. Paste into Supabase > SQL Editor > Run.
+-- Scalpin EA: Supabase setup v3. Safe to re-run. Paste into Supabase > SQL Editor > Run.
 
 create table if not exists accounts(
  id text primary key default gen_random_uuid()::text,
@@ -22,7 +22,10 @@ create table if not exists demo_state(
  account_id text primary key references accounts(id) on delete cascade,
  run boolean not null default false, deposit numeric not null default 1000,
  balance numeric not null default 1000, equity numeric not null default 1000,
+ simulation_writer text, simulation_writer_until timestamptz,
  updated_at timestamptz not null default now());
+alter table demo_state add column if not exists simulation_writer text;
+alter table demo_state add column if not exists simulation_writer_until timestamptz;
 create table if not exists demo_positions(
  id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
  ticket text not null, sym text not null, side text not null check (side in ('BUY','SELL')),
@@ -242,7 +245,7 @@ begin
  return jsonb_build_object('ok',true);
 end $$;
 
-create or replace function client_demo_report(p_token uuid,p_balance numeric,p_equity numeric,p_positions jsonb,p_trades jsonb)
+create or replace function client_demo_report_shared(p_token uuid,p_balance numeric,p_equity numeric,p_positions jsonb,p_trades jsonb,p_simulator_id text)
 returns jsonb language plpgsql security definer set search_path=public as $$
 declare a accounts; x jsonb; d demo_state; seed_balance numeric;
 begin
@@ -287,6 +290,9 @@ begin
    on conflict(account_id) do nothing;
   select * into d from demo_state where account_id=a.id for update;
  end if;
+ if d.simulation_writer is distinct from p_simulator_id or d.simulation_writer_until is null or d.simulation_writer_until<=now() then
+  return jsonb_build_object('ok',false,'error','This client is not the active shared-simulation writer.');
+ end if;
  if not d.run and jsonb_array_length(p_positions)>0 then
   return jsonb_build_object('ok',false,'error','The demo engine was stopped by the administrator.');
  end if;
@@ -304,8 +310,50 @@ begin
  return jsonb_build_object('ok',true,'run',d.run,'demo_updated_at',d.updated_at);
 end $$;
 
+create or replace function client_claim_simulation(p_token uuid,p_simulator_id text)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare a accounts; d demo_state; seed_balance numeric;
+begin
+ select * into a from _acct(p_token);
+ if a.id is null then
+  return jsonb_build_object('ok',false,'error','Client session is not valid.');
+ end if;
+ select * into a from accounts where id=a.id for update;
+ if a.status<>'active' or not (a.demo_mode or a.simulation_mode) then
+  return jsonb_build_object('ok',false,'error','Simulation is not enabled for this account.');
+ end if;
+ if coalesce(p_simulator_id,'') !~ '^[A-Za-z0-9_-]{16,80}$' then
+  return jsonb_build_object('ok',false,'error','Invalid simulation client identifier.');
+ end if;
+ seed_balance:=coalesce((a.settings->>'ref')::numeric,1000);
+ insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,false,seed_balance,seed_balance,seed_balance)
+  on conflict(account_id) do nothing;
+ select * into d from demo_state where account_id=a.id for update;
+ if d.simulation_writer is null or d.simulation_writer_until is null
+  or d.simulation_writer_until<=now() or d.simulation_writer=p_simulator_id then
+  update demo_state set simulation_writer=p_simulator_id,
+   simulation_writer_until=now()+interval '15 seconds'
+   where account_id=a.id;
+  return jsonb_build_object('ok',true,'writer',true);
+ end if;
+ return jsonb_build_object('ok',true,'writer',false);
+end $$;
+
+-- Older clients use their session token as the renewable writer identity.
+create or replace function client_demo_report(p_token uuid,p_balance numeric,p_equity numeric,p_positions jsonb,p_trades jsonb)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare claim jsonb;
+begin
+ claim:=client_claim_simulation(p_token,p_token::text);
+ if not coalesce((claim->>'ok')::boolean,false) then return claim; end if;
+ if not coalesce((claim->>'writer')::boolean,false) then
+  return jsonb_build_object('ok',true,'writer',false);
+ end if;
+ return client_demo_report_shared(p_token,p_balance,p_equity,p_positions,p_trades,p_token::text);
+end $$;
+
 create or replace function client_set_simulation_run(p_token uuid,p_run boolean) returns jsonb language plpgsql security definer set search_path=public as $$
-declare a accounts; d numeric;
+declare a accounts; d numeric; realized numeric;
 begin
  select * into a from _acct(p_token);
  if a.id is null then return jsonb_build_object('ok',false,'error','Client session is not valid.'); end if;
@@ -314,9 +362,20 @@ begin
   return jsonb_build_object('ok',false,'error','Simulation is no longer enabled for this account.');
  end if;
  d:=coalesce((a.settings->>'ref')::numeric,1000);
- insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,coalesce(p_run,false),d,d,d)
-  on conflict(account_id) do update set run=excluded.run,updated_at=now();
- return jsonb_build_object('ok',true,'run',coalesce(p_run,false));
+ if coalesce(p_run,false) then
+  insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,true,d,d,d)
+   on conflict(account_id) do update set run=true,updated_at=now();
+  return jsonb_build_object('ok',true,'run',true);
+ end if;
+ select coalesce(sum(profit),0) into realized from demo_positions where account_id=a.id;
+ insert into demo_trades(account_id,ticket,sym,side,lots,profit,closed_at)
+  select account_id,ticket,sym,side,lots,profit,now() from demo_positions where account_id=a.id
+  on conflict(account_id,ticket) do update set sym=excluded.sym,side=excluded.side,lots=excluded.lots,profit=excluded.profit,closed_at=excluded.closed_at;
+ insert into demo_state(account_id,run,deposit,balance,equity) values(a.id,false,d,d+realized,d+realized)
+  on conflict(account_id) do update set run=false,balance=demo_state.balance+realized,
+   equity=demo_state.balance+realized,updated_at=now();
+ delete from demo_positions where account_id=a.id;
+ return jsonb_build_object('ok',true,'run',false);
 end $$;
 
 -- trading bot (MT4/MT5 EA) endpoints
@@ -371,9 +430,12 @@ grant execute on function admin_set_demo_run(text,boolean) to authenticated;
 grant execute on function admin_close_demo_positions(text) to authenticated;
 grant execute on function admin_set_live_simulation(text,boolean) to authenticated;
 revoke all on function client_demo_report(uuid,numeric,numeric,jsonb,jsonb) from public;
+revoke all on function client_demo_report_shared(uuid,numeric,numeric,jsonb,jsonb,text) from public;
+revoke all on function client_claim_simulation(uuid,text) from public;
 
 grant execute on function client_login(text,text,text), client_state(uuid), client_save_settings(uuid,jsonb), client_set_run(uuid,boolean), client_set_simulation_run(uuid,boolean),
- ea_poll(text,text,text), ea_report(text,text,text,numeric,numeric,jsonb,jsonb), client_demo_report(uuid,numeric,numeric,jsonb,jsonb) to anon, authenticated;
+ client_demo_report(uuid,numeric,numeric,jsonb,jsonb), client_demo_report_shared(uuid,numeric,numeric,jsonb,jsonb,text), client_claim_simulation(uuid,text),
+ ea_poll(text,text,text), ea_report(text,text,text,numeric,numeric,jsonb,jsonb) to anon, authenticated;
 
 -- AFTER creating your admin user (Authentication > Users > Add user), run this with your email:
 -- insert into admins(user_id) select id from auth.users where email='you@example.com';

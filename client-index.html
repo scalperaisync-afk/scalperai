@@ -147,7 +147,8 @@ const PIP={USDJPY:.01,EURJPY:.01,GBPJPY:.01,XAUUSD:.1,XAGUSD:.01,BTCUSD:1,ETHUSD
 const CON={XAUUSD:100,XAGUSD:5000,BTCUSD:1,ETHUSD:1};
 const px={},src={};INS.forEach(s=>{px[s]=BASE[s];src[s]='sim'});
 let live=false,demoMode=!LIVE,simulationMode=false,serverConnected=!LIVE,demoInitialized=false,demoRevision='',demoReportBusy=false,demoLastReport=0,demoErrorShown=false,pulling=false;
-const demoDeviceId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+const demoDeviceId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14);
+let simulationWriter=false,simulationClaimBusy=false,simulationClaimWarningShown=false;
 function setModeBadge(mode){const badge=$('#modeBadge'),label=mode=='simulation'?'SIMULATION PLACEHOLDER':mode=='demo'?(LIVE?'DEMO MODE':'LOCAL DEMO'):mode=='live'?'LIVE DATA':'OFFLINE';badge.className='mode-badge '+(mode=='simulation'?'demo':mode);badge.setAttribute('aria-label',label)}
 const isSimulated=()=>demoMode||simulationMode;
 setModeBadge(LIVE?'offline':'demo');
@@ -167,6 +168,7 @@ function openSetup(){const sym=A.ins[Math.floor(Math.random()*A.ins.length)],sid
 function closeP(p){const v=+pnl(p).toFixed(2);bal+=v;cl++;if(v>0)wins++;curve.push(curve[curve.length-1]+v);if(curve.length>30)curve.shift();
  led.unshift({ticket:p.ticket||demoDeviceId+'-'+(++uid),sym:p.sym,side:p.side,lots:p.lots,t:new Date(),pl:v});if(led.length>60)led.pop();pos=pos.filter(x=>x!==p);lastClose=Date.now()}
 function tick(){if(LIVE&&(!(demoMode||simulationMode)||!serverConnected)){render();return}
+ if(LIVE&&isSimulated()&&!simulationWriter){render();return}
  INS.forEach(s=>{const j=(src[s]=='live'?.00004:.00012);px[s]*=1+(Math.random()-.5)*j*2});
  if(running){
   pos.slice().forEach(p=>{const v=pnl(p),lim=A.tp*pips(p.sym)*.02*p.lots*(CON[p.sym]||(/JPY$/.test(p.sym)?100000/px[p.sym]:100000));
@@ -225,7 +227,7 @@ function render(force){
 /* ---- events ---- */
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.dataset.t&&!t.closest('nav'))return go(+t.dataset.t);
- if(t.id=='pw'&&LIVE){const next=!running,simulated=isSimulated();rpc(simulated?'client_set_simulation_run':'client_set_run',{p_token:acct.token,p_run:next}).then(r=>{if(!r.ok)throw new Error(r.error||'Could not update engine');if(simulated&&!next)pos.slice().forEach(closeP);running=next;render(true);if(simulated)persistDemoState();else pull(true);toast(next?'Engine started':'Engine stopped')}).catch(e=>toast(e.message||'Could not reach the server'));toast(next?'Starting engine…':'Stopping engine…');return}if(t.id=='pw'){if(running){[...pos].forEach(closeP)}running=!running;toast(running?'Engine started':'Engine stopped, positions closed');return render(true)}
+ if(t.id=='pw'&&LIVE){const next=!running,simulated=isSimulated();rpc(simulated?'client_set_simulation_run':'client_set_run',{p_token:acct.token,p_run:next}).then(r=>{if(!r.ok)throw new Error(r.error||'Could not update engine');if(simulated&&!next&&simulationWriter)pos.slice().forEach(closeP);running=next;render(true);if(simulated)persistDemoState();else pull(true);toast(next?'Engine started':'Engine stopped')}).catch(e=>toast(e.message||'Could not reach the server'));toast(next?'Starting engine…':'Stopping engine…');return}if(t.id=='pw'){if(running){[...pos].forEach(closeP)}running=!running;toast(running?'Engine started':'Engine stopped, positions closed');return render(true)}
  if(t.dataset.s){const k=t.dataset.s,dp=k=='lot'?2:0;D[k]=Math.max(+t.dataset.m,+(+D[k]+ +t.dataset.d).toFixed(2));return render(true)}
  if(t.dataset.i){const s=t.dataset.i,i=D.ins.indexOf(s);i<0?D.ins.push(s):D.ins.splice(i,1);return render(true)}
  if(t.id=='grp'){D.grp=!D.grp;return render(true)}
@@ -244,13 +246,15 @@ addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key=='k'){e.preventD
 const rpc=async(fn,args)=>{const r=await fetch(SB.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:SB.key,...(/^eyJ/.test(SB.key)?{Authorization:'Bearer '+SB.key}:{})},body:JSON.stringify(args)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j};
 let dep=250;if(LIVE){led=[];pos=[];bal=0;cl=0;wins=0;running=false;curve=[0,0];dep=0}
 async function persistDemoState(){
- if(!LIVE||!isSimulated()||!serverConnected||!acct||!acct.token||demoReportBusy)return;
+ if(!LIVE||!isSimulated()||!simulationWriter||!serverConnected||!acct||!acct.token||demoReportBusy)return;
  demoReportBusy=true;demoLastReport=Date.now();
  try{
-  const r=await rpc('client_demo_report',{p_token:acct.token,p_balance:bal,p_equity:bal+pos.reduce((sum,p)=>sum+pnl(p),0),
+  const r=await rpc('client_demo_report_shared',{p_token:acct.token,p_balance:bal,p_equity:bal+pos.reduce((sum,p)=>sum+pnl(p),0),
    p_positions:pos.map(p=>({ticket:p.ticket,sym:p.sym,side:p.side,lots:p.lots,open:p.open,mark:px[p.sym]||p.mark||p.open,profit:+pnl(p).toFixed(2),life:Math.round(p.life||10000),t:new Date(p.t).toISOString()})),
-   p_trades:led.filter(p=>p.ticket).slice(0,60).map(p=>({ticket:p.ticket,sym:p.sym,side:p.side,lots:p.lots,pl:p.pl,t:new Date(p.t).toISOString()}))});
+   p_trades:led.filter(p=>p.ticket).slice(0,60).map(p=>({ticket:p.ticket,sym:p.sym,side:p.side,lots:p.lots,pl:p.pl,t:new Date(p.t).toISOString()})),
+   p_simulator_id:demoDeviceId});
   if(!r.ok){
+   if(/not the active shared-simulation writer/i.test(r.error||'')){simulationWriter=false;await pull(true);return}
    if(/simulation is no longer enabled|simulation is not enabled|demo mode is not enabled|engine was stopped/i.test(r.error||'')){await pull(true);return}
    serverConnected=false;setModeBadge('offline');
    if(!demoErrorShown){toast(r.error||'Demo data could not be saved');demoErrorShown=true}
@@ -261,19 +265,34 @@ async function persistDemoState(){
  }catch(e){serverConnected=false;setModeBadge('offline');if(!demoErrorShown){toast('Connection unavailable; activity is paused.');demoErrorShown=true}}
  finally{demoReportBusy=false}
 }
-async function pull(force){if(!LIVE||!acct||!acct.token||pulling)return;pulling=true;let r;try{r=await rpc('client_state',{p_token:acct.token})}catch(e){serverConnected=false;setModeBadge('offline');pulling=false;return}
+async function claimSimulationWriter(){
+ if(simulationClaimBusy||!acct||!acct.token)return;
+ simulationClaimBusy=true;
+ try{
+  const r=await rpc('client_claim_simulation',{p_token:acct.token,p_simulator_id:demoDeviceId});
+  if(!r.ok)throw new Error(r.error||'Could not claim the shared simulation.');
+  simulationWriter=!!r.writer;
+  if(simulationWriter)simulationClaimWarningShown=false;
+  else if(!simulationClaimWarningShown){toast('Following shared simulation from another client');simulationClaimWarningShown=true}
+ }catch(e){
+  simulationWriter=false;
+  if(!simulationClaimWarningShown){toast('Run the latest setup.sql to enable shared simulation.');simulationClaimWarningShown=true}
+ }finally{simulationClaimBusy=false}
+}
+async function pull(force){if(!LIVE||!acct||!acct.token||pulling)return;pulling=true;let r;try{r=await rpc('client_state',{p_token:acct.token})}catch(e){serverConnected=false;simulationWriter=false;setModeBadge('offline');pulling=false;return}
  if(!r.ok||r.status!='active'){pulling=false;toast(r.ok?'Account suspended':'Session expired');return signOut()}
  serverConnected=true;const nextDemo=!!r.demo_mode,nextSimulation=!!r.simulation_mode,modeChanged=nextDemo!==demoMode||nextSimulation!==simulationMode;demoMode=nextDemo;simulationMode=nextSimulation;setModeBadge(simulationMode?'simulation':demoMode?'demo':'live');
+ if(isSimulated())await claimSimulationWriter();else{simulationWriter=false;simulationClaimWarningShown=false}
  const was=dirty();A={...dflt,...r.settings};if(!was)D={...A,ins:[...A.ins]};
  const nextRevision=r.demo_updated_at||'';
  if(!isSimulated()||force||modeChanged||!demoInitialized||nextRevision!==demoRevision){
   running=!!r.run;bal=+r.balance;cl=+r.closed;wins=+r.wins;dep=+r.deposit;
-  pos=(r.positions||[]).map((p,i)=>isSimulated()?({id:i,sid:i,ticket:p.ticket,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,t:new Date(p.t),born:Date.parse(p.t),life:+p.life||10000}):({id:i,sid:i,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,profit:+p.profit,t:new Date(p.t)}));
+  pos=(r.positions||[]).map((p,i)=>isSimulated()?({id:i,sid:i,ticket:p.ticket,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,profit:simulationWriter?undefined:+p.profit,t:new Date(p.t),born:Date.parse(p.t),life:+p.life||10000}):({id:i,sid:i,sym:p.sym,side:p.side,lots:+p.lots,open:+p.open,mark:+p.mark,profit:+p.profit,t:new Date(p.t)}));
   led=(r.trades||[]).map(l=>({ticket:l.ticket,sym:l.sym,side:l.side,lots:+l.lots,pl:+l.pl,t:new Date(l.t)}));
   let s=0;curve=[0,...led.slice().reverse().map(l=>s+=l.pl)];if(curve.length<2)curve=[0,0];
  }
  demoInitialized=true;demoRevision=nextRevision;render(!was);pulling=false}
-setInterval(()=>{if(LIVE)pull()},4000);
+setInterval(()=>{if(LIVE)pull()},2000);
 const LOGO='assets/icon-only.png';
 document.querySelectorAll('.lg').forEach(i=>i.src=LOGO);
 const BR=['Other','PUPrime','Exness','IC Markets','XM','FBS','HFM','Pepperstone'],PL=['MetaTrader 5','MetaTrader 4','cTrader'];
@@ -296,10 +315,10 @@ function login(){const e={};au.err=e;
  if(au.cd.length<4)e.cd='Enter the access code from your administrator.';
  if(Object.keys(e).length)return authRender();
  au.busy=true;authRender();
- const fin=ex=>{acct={no:au.no.trim(),sv:au.sv.trim(),...ex};demoMode=!LIVE;simulationMode=false;serverConnected=!LIVE;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.setItem('scalpin_acct',JSON.stringify(acct))}catch(x){}au.busy=false;au.cd='';au.show=false;route();toast('Account linked');if(LIVE)pull(true)};
+ const fin=ex=>{acct={no:au.no.trim(),sv:au.sv.trim(),...ex};demoMode=!LIVE;simulationMode=false;serverConnected=!LIVE;simulationWriter=false;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.setItem('scalpin_acct',JSON.stringify(acct))}catch(x){}au.busy=false;au.cd='';au.show=false;route();toast('Account linked');if(LIVE)pull(true)};
  if(!LIVE)return void setTimeout(()=>fin({}),800);
  rpc('client_login',{p_no:au.no.trim(),p_server:au.sv.trim(),p_code:au.cd.trim()}).then(r=>{if(!r.ok){au.busy=false;au.err={cd:r.error};return authRender()}fin({token:r.token,name:r.name})}).catch(()=>{au.busy=false;au.err={cd:'Cannot reach the server. Check your connection.'};authRender()})}
-function signOut(){acct=null;demoMode=!LIVE;simulationMode=false;serverConnected=!LIVE;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.removeItem('scalpin_acct')}catch(e){}Object.assign(au,{step:1,no:'',sv:'',cd:'',err:{}});route();toast('Signed out')}
+function signOut(){acct=null;demoMode=!LIVE;simulationMode=false;serverConnected=!LIVE;simulationWriter=false;demoInitialized=false;demoRevision='';setModeBadge(LIVE?'offline':'demo');try{localStorage.removeItem('scalpin_acct')}catch(e){}Object.assign(au,{step:1,no:'',sv:'',cd:'',err:{}});route();toast('Signed out')}
 function route(){const on=!!acct;$('#app').hidden=!on;$('#auth').hidden=on;$('#dot').classList.toggle('off',!on);if(!on)setModeBadge(LIVE?'offline':'demo');
  if(on){document.querySelector('.acct span').textContent=AS();document.querySelector('.acct b').textContent=(acct&&acct.name)||'Hussein Abubakar';tab=0;go(0)}else authRender();scrollTo(0,0)}
 $('#auth').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
