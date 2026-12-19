@@ -8,6 +8,8 @@ fi
 
 res_dir="$1"
 splash_icon="$2"
+styles_file="$res_dir/values/styles.xml"
+splash_image="$res_dir/drawable/splash.png"
 
 if [[ ! -d "$res_dir" ]]; then
   echo "Android resources directory not found: $res_dir" >&2
@@ -15,6 +17,21 @@ if [[ ! -d "$res_dir" ]]; then
 fi
 if [[ ! -f "$splash_icon" ]]; then
   echo "Splash icon not found: $splash_icon" >&2
+  exit 1
+fi
+if [[ ! -f "$styles_file" ]]; then
+  echo "Android theme file not found: $styles_file" >&2
+  exit 1
+fi
+if [[ ! -f "$splash_image" ]]; then
+  echo "Generated splash image not found: $splash_image" >&2
+  exit 1
+fi
+
+if grep -Fq '<item name="android:background">@null</item>' "$styles_file"; then
+  sed -i 's|<item name="android:background">@null</item>|<item name="android:background">@drawable/splash</item>|' "$styles_file"
+elif ! grep -Fq '<item name="android:background">@drawable/splash</item>' "$styles_file"; then
+  echo "Expected Android window background setting not found in $styles_file" >&2
   exit 1
 fi
 
