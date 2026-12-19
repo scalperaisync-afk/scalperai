@@ -1,4 +1,7 @@
 {
   "name": "scalperai",
-  "pages_build_output_dir": "./dist"
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "./dist"
+  }
 }
