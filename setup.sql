@@ -1,4 +1,4 @@
--- Scalpin EA: Supabase setup v3. Safe to re-run. Paste into Supabase > SQL Editor > Run.
+-- Scalpin EA: Supabase setup v5. Safe to re-run. Paste into Supabase > SQL Editor > Run.
 
 create table if not exists accounts(
  id text primary key default gen_random_uuid()::text,
@@ -14,6 +14,16 @@ create table if not exists accounts(
  unique(no,server));
 alter table accounts add column if not exists demo_mode boolean not null default false;
 alter table accounts add column if not exists simulation_mode boolean not null default false;
+alter table accounts add column if not exists admin_display_balance numeric;
+alter table accounts add column if not exists admin_display_win_rate numeric;
+do $$ begin
+ if not exists(select 1 from pg_constraint where conname='accounts_admin_display_balance_nonnegative') then
+  alter table accounts add constraint accounts_admin_display_balance_nonnegative check(admin_display_balance is null or admin_display_balance>=0);
+ end if;
+ if not exists(select 1 from pg_constraint where conname='accounts_admin_display_win_rate_range') then
+  alter table accounts add constraint accounts_admin_display_win_rate_range check(admin_display_win_rate is null or admin_display_win_rate between 0 and 100);
+ end if;
+end $$;
 create table if not exists positions(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
  ticket text, sym text, side text, lots numeric, open_price numeric, mark numeric, profit numeric, opened_at timestamptz default now());
 create table if not exists trades(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
@@ -38,6 +48,26 @@ create table if not exists demo_trades(
  lots numeric not null check (lots>0), profit numeric not null,
  closed_at timestamptz not null default now(), unique(account_id,ticket));
 create table if not exists admins(user_id uuid primary key references auth.users(id) on delete cascade);
+create table if not exists app_config(
+ id text primary key default 'public' check(id='public'),
+ broker_options jsonb not null default '["Other","PUPrime","Exness","IC Markets","XM","FBS","HFM","Pepperstone"]'::jsonb,
+ platform_options jsonb not null default '["MetaTrader 5","MetaTrader 4","cTrader"]'::jsonb,
+ payment_config jsonb not null default '{
+  "price":150,
+  "telegram":"scopeglobal",
+  "whatsapp":"447403658299",
+  "crypto_enabled":["BTC:Bitcoin","USDT:TRON"],
+  "addresses":{"BTC:Bitcoin":"bc1qcutdx4r2ggx4swd0gfgytm6e5nzcy9a3ycafm7","ETH:Ethereum":"","USDT:TRON":"TKZjExYcEZ9135LMrrFrq3st9KZYE2j2f2","USDT:BNB Chain":"","USDT:Solana":"","USDT:Arbitrum":"","USDC:Solana":"","USDC:Base":"","USDC:BNB Chain":"","USDC:Arbitrum":""},
+  "methods":[
+   {"id":"remitly","name":"Remitly","instructions":"","enabled":true},
+   {"id":"revolut","name":"Revolut","instructions":"","enabled":true},
+   {"id":"taptap-send","name":"Taptap Send","instructions":"","enabled":true},
+   {"id":"skrill","name":"Skrill","instructions":"","enabled":true},
+   {"id":"western-union","name":"Western Union","instructions":"","enabled":true}
+  ]
+ }'::jsonb,
+ updated_at timestamptz not null default now());
+insert into app_config(id) values('public') on conflict(id) do nothing;
 create table if not exists client_sessions(token uuid primary key default gen_random_uuid(), account_id text not null references accounts(id) on delete cascade, created_at timestamptz default now());
 alter table client_sessions add column if not exists expires_at timestamptz not null default now()+interval '30 days';
 create table if not exists login_fails(key text primary key, n int not null default 0, first_at timestamptz not null default now());
@@ -48,7 +78,8 @@ create index if not exists demo_trades_acct_time on demo_trades(account_id, clos
 
 alter table accounts enable row level security; alter table positions enable row level security; alter table trades enable row level security;
 alter table demo_state enable row level security; alter table demo_positions enable row level security; alter table demo_trades enable row level security;
-alter table admins enable row level security; alter table client_sessions enable row level security; alter table login_fails enable row level security;
+alter table admins enable row level security; alter table app_config enable row level security;
+alter table client_sessions enable row level security; alter table login_fails enable row level security;
 
 create or replace function is_admin() returns boolean language sql security definer stable set search_path=public as $$ select exists(select 1 from admins where user_id=auth.uid()) $$;
 drop policy if exists adm_accounts on accounts;  create policy adm_accounts  on accounts  for all to authenticated using(is_admin()) with check(is_admin());
@@ -58,6 +89,8 @@ drop policy if exists adm_demo_state on demo_state; create policy adm_demo_state
 drop policy if exists adm_demo_positions on demo_positions; create policy adm_demo_positions on demo_positions for all to authenticated using(is_admin()) with check(is_admin());
 drop policy if exists adm_demo_trades on demo_trades; create policy adm_demo_trades on demo_trades for all to authenticated using(is_admin()) with check(is_admin());
 drop policy if exists own_admin on admins;        create policy own_admin     on admins    for select to authenticated using(user_id=auth.uid());
+drop policy if exists public_app_config_read on app_config; create policy public_app_config_read on app_config for select to anon,authenticated using(id='public');
+drop policy if exists admin_app_config_update on app_config; create policy admin_app_config_update on app_config for update to authenticated using(is_admin()) with check(is_admin());
 
 -- internal: session token -> account (expired sessions do not match)
 create or replace function _acct(p_token uuid) returns accounts language sql security definer stable set search_path=public as $$
@@ -91,7 +124,18 @@ begin
  if a.status<>'active' then return jsonb_build_object('ok',false,'error','This account is suspended. Contact your administrator.'); end if;
  delete from client_sessions where expires_at<now();
  insert into client_sessions(account_id) values(a.id) returning token into t;
- return jsonb_build_object('ok',true,'token',t,'name',a.name);
+ return jsonb_build_object('ok',true,'token',t,'name',a.name,'no',a.no,'server',a.server,'broker',a.broker,'platform',a.platform);
+end $$;
+
+create or replace function admin_rotate_access_code(p_account_id text,p_code text) returns jsonb language plpgsql security definer set search_path=public as $$
+begin
+ if not is_admin() then return jsonb_build_object('ok',false,'error','Not allowed.'); end if;
+ if upper(coalesce(p_code,'')) !~ '^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{14}$' then
+  return jsonb_build_object('ok',false,'error','Access code must be 14 random characters.'); end if;
+ update accounts set code=upper(p_code) where id=p_account_id;
+ if not found then return jsonb_build_object('ok',false,'error','Account not found.'); end if;
+ delete from client_sessions where account_id=p_account_id;
+ return jsonb_build_object('ok',true);
 end $$;
 
 create or replace function client_state(p_token uuid) returns jsonb language plpgsql security definer set search_path=public as $$
@@ -106,11 +150,13 @@ begin
    d.balance:=d.deposit; d.equity:=d.deposit;
   end if;
   return jsonb_build_object('ok',true,'status',a.status,'demo_mode',a.demo_mode,'simulation_mode',a.simulation_mode,'demo_updated_at',d.updated_at,'run',d.run,'settings',a.settings,'deposit',d.deposit,'balance',d.balance,'equity',d.equity,
+   'admin_display_balance',a.admin_display_balance,'admin_display_win_rate',a.admin_display_win_rate,'account_name',a.name,'account_no',a.no,'server',a.server,'broker',a.broker,'platform',a.platform,
    'closed',(select count(*) from demo_trades where account_id=a.id),'wins',(select count(*) from demo_trades where account_id=a.id and profit>0),
    'positions',coalesce((select jsonb_agg(jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'life',life_ms,'t',opened_at) order by opened_at desc) from demo_positions where account_id=a.id),'[]'::jsonb),
    'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from demo_trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
  end if;
  return jsonb_build_object('ok',true,'status',a.status,'run',a.run,'settings',a.settings,'deposit',a.deposit,'balance',a.balance,'equity',a.equity,'closed',a.closed,'wins',a.wins,
+  'admin_display_balance',a.admin_display_balance,'admin_display_win_rate',a.admin_display_win_rate,'account_name',a.name,'account_no',a.no,'server',a.server,'broker',a.broker,'platform',a.platform,
   'demo_mode',false,'simulation_mode',false,
   'positions',coalesce((select jsonb_agg(jsonb_build_object('sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'t',opened_at) order by opened_at desc) from positions where account_id=a.id),'[]'::jsonb),
   'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
@@ -420,15 +466,19 @@ end $$;
 grant select,insert,update,delete on accounts,positions,trades to authenticated;
 grant select on admins to authenticated;
 grant select on demo_state,demo_positions,demo_trades to authenticated;
+grant select on app_config to anon,authenticated;
+grant update on app_config to authenticated;
 
 revoke all on function admin_set_demo_mode(text,boolean) from public,anon;
 revoke all on function admin_set_demo_run(text,boolean) from public,anon;
 revoke all on function admin_close_demo_positions(text) from public,anon;
 revoke all on function admin_set_live_simulation(text,boolean) from public,anon;
+revoke all on function admin_rotate_access_code(text,text) from public,anon;
 grant execute on function admin_set_demo_mode(text,boolean) to authenticated;
 grant execute on function admin_set_demo_run(text,boolean) to authenticated;
 grant execute on function admin_close_demo_positions(text) to authenticated;
 grant execute on function admin_set_live_simulation(text,boolean) to authenticated;
+grant execute on function admin_rotate_access_code(text,text) to authenticated;
 revoke all on function client_demo_report(uuid,numeric,numeric,jsonb,jsonb) from public;
 revoke all on function client_demo_report_shared(uuid,numeric,numeric,jsonb,jsonb,text) from public;
 revoke all on function client_claim_simulation(uuid,text) from public;
