@@ -30,9 +30,13 @@ fi
 
 if grep -Fq '<item name="android:background">@null</item>' "$styles_file"; then
   updated_styles_file="$styles_file.tmp"
-  sed 's|<item name="android:background">@null</item>|<item name="android:background">@drawable/splash</item>|' "$styles_file" > "$updated_styles_file"
+  sed 's|<item name="android:background">@null</item>|<item name="android:background">#01081a</item>|' "$styles_file" > "$updated_styles_file"
   mv "$updated_styles_file" "$styles_file"
-elif ! grep -Fq '<item name="android:background">@drawable/splash</item>' "$styles_file"; then
+elif grep -Fq '<item name="android:background">@drawable/splash</item>' "$styles_file"; then
+  updated_styles_file="$styles_file.tmp"
+  sed 's|<item name="android:background">@drawable/splash</item>|<item name="android:background">#01081a</item>|' "$styles_file" > "$updated_styles_file"
+  mv "$updated_styles_file" "$styles_file"
+elif ! grep -Fq '<item name="android:background">#01081a</item>' "$styles_file"; then
   echo "Expected Android window background setting not found in $styles_file" >&2
   exit 1
 fi
