@@ -15,6 +15,15 @@ await copyFile(
   join(repoRoot, 'assets', 'icon-only.png'),
   join(outputDirectory, 'assets', 'icon-only.png'),
 );
+for (const size of [180, 192, 512]) {
+  await copyFile(
+    join(repoRoot, 'assets', `pwa-icon-${size}.png`),
+    join(outputDirectory, 'assets', `pwa-icon-${size}.png`),
+  );
+}
+for (const file of ['manifest.webmanifest', 'pwa.js', 'sw.js']) {
+  await copyFile(join(repoRoot, file), join(outputDirectory, file));
+}
 
 const injection = spawnSync(
   process.execPath,

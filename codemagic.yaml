@@ -24,6 +24,8 @@ workflows:
           cp assets/icon-background.svg client/assets/icon-background.svg
           cp assets/icon-only.png admin/www/assets/icon-only.png
           cp assets/icon-only.png client/www/assets/icon-only.png
+          cp manifest.webmanifest pwa.js sw.js client/www/
+          cp assets/pwa-icon-*.png client/www/assets/
           cp assets/splash.png admin/assets/splash.png
           cp assets/splash.png client/assets/splash.png
           cp assets/android-splash-icon.png admin/assets/android-splash-icon.png
@@ -105,6 +107,8 @@ workflows:
           cp assets/icon-background.svg client/assets/icon-background.svg
           cp assets/icon-only.png admin/www/assets/icon-only.png
           cp assets/icon-only.png client/www/assets/icon-only.png
+          cp manifest.webmanifest pwa.js sw.js client/www/
+          cp assets/pwa-icon-*.png client/www/assets/
           cp assets/splash.png admin/assets/splash.png
           cp assets/splash.png client/assets/splash.png
           cp assets/android-splash-icon.png admin/assets/android-splash-icon.png

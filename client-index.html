@@ -2,6 +2,13 @@
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SCALPIN EA · Precision Trade Control</title>
+<meta name="theme-color" content="#050f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SCALPIN EA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assets/pwa-icon-180.png">
+<script src="/pwa.js" defer></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#050f1a;--bg2:#0a4c52;--card:#0b1c29;--card2:#0c202f;--line:#14313f;--ac:#00e5ee;--acd:#0a3a45;--tx:#eaf6f8;--mut:#8aa4ae;--up:#2dd4a7;--dn:#ff5c85;--sh:none;--hd:'Space Grotesk','DM Sans',sans-serif}
@@ -120,6 +127,7 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;font-si
 <header><div class="logo"><img class="lg" alt="SCALPIN EA" width="34" height="34"></div>
 <div class="brand"><b>SCALPIN EA</b><small>PRECISION TRADE CONTROL</small></div><span class="mode-badge offline" id="modeBadge" role="status" aria-label="NOT CONNECTED"><i></i></span><div class="sp"></div>
 <button class="kbd" id="kb">⌕ Navigate ⌘K</button>
+<button class="ib" id="install-app" aria-label="Install SCALPIN EA" title="Install SCALPIN EA" hidden>↓</button>
 <button class="ib" id="th" aria-label="Toggle theme">☾</button><button class="ib" id="rf" aria-label="Refresh market data"><span class="dot off" id="dot" role="status" aria-label="Market status unknown"></span></button></header>
 <section id="auth" hidden><div class="ah"><div class="eye">Precision Trade Control</div><h1>Trade at<br>the edge.</h1>
 <p class="lead">Precision control for your automated strategy. An uncompromising command center.</p>

@@ -66,6 +66,10 @@ jobs:
           cp assets/icon-foreground.png build/assets/icon-foreground.png
           cp assets/icon-background.svg build/assets/icon-background.svg
           cp assets/icon-only.png build/www/assets/icon-only.png
+          if [ "${{ matrix.app }}" = "client" ]; then
+            cp manifest.webmanifest pwa.js sw.js build/www/
+            cp assets/pwa-icon-*.png build/www/assets/
+          fi
           cp assets/splash.png build/assets/splash.png
           cp assets/android-splash-icon.png build/assets/android-splash-icon.png
 
