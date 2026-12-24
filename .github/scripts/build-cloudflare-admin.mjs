@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const outputDirectory = join(repoRoot, 'dist-admin');
+const outputDirectory = join(repoRoot, 'cloudflare-admin', 'dist');
 
 await mkdir(join(outputDirectory, 'assets'), { recursive: true });
 await copyFile(
