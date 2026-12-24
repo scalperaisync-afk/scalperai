@@ -15,6 +15,18 @@ The client app is deployed as static assets on the existing Cloudflare Worker na
 
 The Supabase anon key is included in the static page and is public by design; access control must remain in the database policies and RPCs. The client page calls Supabase and public market-data APIs directly from the user's browser. Twelve Data forex requests for simulation go through the `simulation-market-worker` Edge Function so its API key is never included in the web app or APK.
 
+## Cloudflare Worker admin web app
+
+The Admin app can be hosted independently at `admin.scalpinea.com` using a separate Cloudflare Worker named **scalpin-admin**. The build script at `.github/scripts/build-cloudflare-admin.mjs` copies only `admin-index.html` and its logo into `dist-admin`, then injects the configured Supabase URL and public anon key. The separate `wrangler.admin.jsonc` serves that directory, so this deployment does not replace the `scalperai` client Worker or its `dist` assets.
+
+1. In Cloudflare **Workers & Pages**, create a Worker connected to this repository. Set the production branch to `main`, framework preset to **None**, root directory to `/`, build command to `node .github/scripts/build-cloudflare-admin.mjs`, and deploy command to `npx wrangler deploy --config wrangler.admin.jsonc`.
+2. Configure build environment variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the same Supabase project used by the Admin app. The anon key is public; never use a service-role key or provider secret in this browser build. The build fails if either value is missing or invalid.
+3. Before exposing the app on its custom domain, create a Cloudflare Access application for `admin.scalpinea.com` with an allow policy limited to your email. `workers_dev` is disabled in the Admin Worker config so it has no public `workers.dev` bypass. Keep Supabase Auth and database RLS enabled as a second authorization layer.
+4. Add `admin.scalpinea.com` as the Worker’s custom domain in Cloudflare. Keep it separate from the `scalperai` Worker and `bot.scalpinea.com`.
+5. Verify that your Supabase user can sign in and that an authenticated user not listed in the `admins` table is denied.
+
+This serves the existing responsive Admin page as a browser app; it does not add offline support or installable PWA behavior.
+
 ### Shared market data for personal simulation testing
 
 The client simulation uses [Twelve Data real-time quotes](https://twelvedata.com/pricing) for seven USD currency pairs and derives EURJPY, GBPJPY, and EURGBP from those prices. Forex and optional silver quotes share one RLS-protected Supabase cache; they refresh every 15 minutes (96 snapshots/day, about 672 of the Basic plan's 800 daily credits), reserving 128 credits for retries or other API use. Each refresh uses seven one-credit requests—within the 8-credit/minute limit. Binance crypto and the PAXG gold proxy share a separate database cache that refreshes every 20 seconds. All allowlisted test accounts and devices read these shared snapshots, and database leases ensure only one Edge Function instance fetches each source at a time. The free Twelve Data plan is for personal/internal testing only; do not enable this data feed for other app users unless the provider plan and data license allow it.

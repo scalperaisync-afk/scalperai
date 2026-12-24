@@ -16,6 +16,10 @@ flowchart LR
     clientTrades["Client trade details<br/>client-trades.html"]
   end
 
+  subgraph cloudflare["Cloudflare"]
+    adminWorker["Admin static assets Worker<br/>admin.scalpinea.com"]
+  end
+
   subgraph supabase["Supabase project"]
     auth["Supabase Auth"]
     api["PostgREST + database RPC"]
@@ -29,7 +33,8 @@ flowchart LR
   marketWorker["Simulation market worker<br/>Supabase Edge Function"]
   twelveData["Twelve Data<br/>real-time forex"]
 
-  admin --> adminApp
+  admin -->|"HTTPS"| adminWorker
+  adminWorker --> adminApp
   admin --> adminTrades
   client --> clientApp
   client --> clientTrades
@@ -70,7 +75,7 @@ In live mode, the client UI polls `client_state`; the website polls every two se
 
 | Area | Files | Responsibility |
 | --- | --- | --- |
-| Admin app | `admin-index.html` | Admin login, client/account management, settings, orders, analytics, ledger; local demo or live Supabase mode. |
+| Admin app | `admin-index.html`; `.github/scripts/build-cloudflare-admin.mjs`; `wrangler.admin.jsonc` | Admin login, client/account management, settings, orders, analytics, ledger; local demo or live Supabase mode. The separate `scalpin-admin` Worker serves it at `admin.scalpinea.com`. |
 | Client app | `client-index.html` | Client login, strategy controls, settings, positions, analytics and ledger; local simulation or live Supabase mode. |
 | Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
 | MT5 mirror | `mt5/ScalpinMirror.mq5` | Read-only MT5 panel backed by `client_login` and `client_state`; no order execution or report writes. |
