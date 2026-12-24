@@ -1,0 +1,2 @@
+[functions.simulation-market-worker]
+verify_jwt = false

@@ -19,13 +19,15 @@ flowchart LR
   subgraph supabase["Supabase project"]
     auth["Supabase Auth"]
     api["PostgREST + database RPC"]
-    db[("PostgreSQL<br/>accounts · positions · trades<br/>admins · client_sessions · login_fails")]
+    db[("PostgreSQL<br/>accounts · positions · trades<br/>admins · client_sessions · market quote cache")]
   end
 
   ea["External live trading/reporting EA"]
   mirror["Read-only MT5 mirror<br/>mt5/ScalpinMirror.mq5"]
   copier["MT5 DB position copier<br/>mt5/ScalpinExecutor.mq5"]
   market["Market data APIs<br/>Binance · open.er-api"]
+  marketWorker["Simulation market worker<br/>Supabase Edge Function"]
+  twelveData["Twelve Data<br/>real-time forex"]
 
   admin --> adminApp
   admin --> adminTrades
@@ -46,7 +48,11 @@ flowchart LR
 
   auth --> api
   api -->|"SQL functions + table access"| db
-  clientApp -->|"browser price requests"| market
+  clientApp -->|"direct market feeds for other modes / fallback"| market
+  clientApp -->|"allowlisted simulation session + shared quote request"| marketWorker
+  marketWorker -->|"server-held API key"| twelveData
+  marketWorker -->|"shared crypto and optional silver sources"| market
+  marketWorker -->|"validate session; claim/publish shared quote cache"| api
 
   subgraph build["Android build"]
     source["Root HTML/config + admin/client package manifests"]
@@ -69,7 +75,7 @@ In live mode, the client UI polls `client_state`; the website polls every two se
 | Trade details | `admin-trades.html`, `client-trades.html` | Separate read views backed by Supabase; the client view uses `client_login` and `client_state`. |
 | MT5 mirror | `mt5/ScalpinMirror.mq5` | Read-only MT5 panel backed by `client_login` and `client_state`; no order execution or report writes. |
 | MT5 copier | `mt5/ScalpinExecutor.mq5` | Demo-only-by-default MT5 position copier backed by `client_login` and `client_state`; reconciles copied trades locally. |
-| Backend schema and API | `setup.sql` | Tables, indexes, RLS policies and RPCs for admin access, client sessions, settings, live EA reports, and isolated per-account demo/simulation state, positions, and trades. |
+| Backend schema and API | `setup.sql`; `supabase/functions/simulation-market-worker/index.ts`; `supabase/config.toml` | RLS-protected shared market quote cache with a database refresh lease, plus a server-side Twelve Data proxy restricted to allowlisted demo/simulation sessions. |
 | Android packaging | `admin/package.json`, `admin/package-lock.json`, `client/package.json`, `client/package-lock.json`; matching `*-capacitor.config.json` | Separate Capacitor 9 dependencies, reproducible Node 24 installs and app IDs; Android minimum is API 26. |
 | CI | `.github/workflows/android.yml`, `codemagic.yaml`, `.github/scripts/` | GitHub Actions builds debug APKs and signed Android App Bundles; Codemagic builds debug APKs plus upload-key-signed release APKs and Play App Bundles for both apps. |
 | Additional workflow-like file | `build-apks.yml` | Root-level YAML; GitHub Actions only discovers workflow files under `.github/workflows/`. |

@@ -1,4 +1,4 @@
--- Scalpin EA: Supabase setup v5. Safe to re-run. Paste into Supabase > SQL Editor > Run.
+-- Scalpin EA: Supabase setup v6. Safe to re-run. Paste into Supabase > SQL Editor > Run.
 
 create table if not exists accounts(
  id text primary key default gen_random_uuid()::text,
@@ -71,6 +71,18 @@ insert into app_config(id) values('public') on conflict(id) do nothing;
 create table if not exists client_sessions(token uuid primary key default gen_random_uuid(), account_id text not null references accounts(id) on delete cascade, created_at timestamptz default now());
 alter table client_sessions add column if not exists expires_at timestamptz not null default now()+interval '30 days';
 create table if not exists login_fails(key text primary key, n int not null default 0, first_at timestamptz not null default now());
+create table if not exists simulation_market_quotes(
+ cache_key text primary key check(cache_key in ('forex','crypto')),
+ prices jsonb,
+ updated_at timestamptz,
+ refresh_after timestamptz not null default 'epoch'::timestamptz,
+ refresh_lock_id uuid,
+ refresh_lock_until timestamptz);
+alter table simulation_market_quotes drop constraint if exists simulation_market_quotes_cache_key_check;
+alter table simulation_market_quotes add constraint simulation_market_quotes_cache_key_check check(cache_key in ('forex','crypto'));
+insert into simulation_market_quotes(cache_key) values('forex'),('crypto') on conflict(cache_key) do nothing;
+update simulation_market_quotes set refresh_after=now()+interval '15 minutes'
+ where cache_key='forex' and prices is not null and refresh_after>now()+interval '15 minutes';
 create index if not exists positions_acct on positions(account_id);
 create index if not exists trades_acct_time on trades(account_id, closed_at desc);
 create index if not exists demo_positions_acct on demo_positions(account_id);
@@ -80,6 +92,9 @@ alter table accounts enable row level security; alter table positions enable row
 alter table demo_state enable row level security; alter table demo_positions enable row level security; alter table demo_trades enable row level security;
 alter table admins enable row level security; alter table app_config enable row level security;
 alter table client_sessions enable row level security; alter table login_fails enable row level security;
+alter table simulation_market_quotes enable row level security;
+revoke all on simulation_market_quotes from public,anon,authenticated;
+grant select,insert,update,delete on simulation_market_quotes to service_role;
 
 create or replace function is_admin() returns boolean language sql security definer stable set search_path=public as $$ select exists(select 1 from admins where user_id=auth.uid()) $$;
 drop policy if exists adm_accounts on accounts;  create policy adm_accounts  on accounts  for all to authenticated using(is_admin()) with check(is_admin());
@@ -160,6 +175,65 @@ begin
   'demo_mode',false,'simulation_mode',false,
   'positions',coalesce((select jsonb_agg(jsonb_build_object('sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'t',opened_at) order by opened_at desc) from positions where account_id=a.id),'[]'::jsonb),
   'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
+end $$;
+
+drop function if exists simulation_market_quotes_cache(text,jsonb,uuid);
+create or replace function simulation_market_quotes_cache(p_cache_key text,p_action text,p_prices jsonb default null,p_lock_id uuid default null)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare c simulation_market_quotes; v_lock_id uuid; v_sym text; v_price numeric; v_symbols text[];
+begin
+ if coalesce(auth.role(),'')<>'service_role' then return jsonb_build_object('ok',false,'error','Not allowed.'); end if;
+ if coalesce(p_cache_key,'') not in ('forex','crypto') then return jsonb_build_object('ok',false,'error','Unknown market quote cache.'); end if;
+ if p_action='claim' then
+  insert into simulation_market_quotes(cache_key) values(p_cache_key) on conflict(cache_key) do nothing;
+  select * into c from simulation_market_quotes where cache_key=p_cache_key for update;
+  if c.refresh_after>now() then
+   if c.prices is not null then
+    return jsonb_build_object('ok',true,'state','cached','prices',c.prices,'updated_at',c.updated_at,'refresh_after',c.refresh_after);
+   end if;
+   return jsonb_build_object('ok',true,'state','cooldown','retry_after',c.refresh_after);
+  end if;
+  if c.refresh_lock_until is not null and c.refresh_lock_until>now() then
+   return jsonb_build_object('ok',true,'state','refreshing','prices',c.prices,'updated_at',c.updated_at,'retry_after',c.refresh_lock_until);
+  end if;
+  v_lock_id:=gen_random_uuid();
+  update simulation_market_quotes set refresh_lock_id=v_lock_id,refresh_lock_until=now()+interval '2 minutes'
+   where cache_key=p_cache_key returning * into c;
+  return jsonb_build_object('ok',true,'state','claimed','lock_id',v_lock_id,'prices',c.prices,'updated_at',c.updated_at);
+ elsif p_action='publish' then
+  if p_cache_key='forex' then
+   v_symbols:=array['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP'];
+   if p_prices ? 'XAGUSD' then v_symbols:=array_append(v_symbols,'XAGUSD'); end if;
+  else
+   v_symbols:=array['XAUUSD','BTCUSD','ETHUSD'];
+  end if;
+  if p_lock_id is null or p_prices is null or jsonb_typeof(p_prices)<>'object'
+   or not (p_prices ?& v_symbols) then
+   return jsonb_build_object('ok',false,'error','Invalid quote snapshot.'); end if;
+  begin
+   foreach v_sym in array v_symbols loop
+    if jsonb_typeof(p_prices->v_sym)<>'number' then return jsonb_build_object('ok',false,'error','Invalid quote snapshot.'); end if;
+    v_price:=(p_prices->>v_sym)::numeric;
+    if v_price is null or v_price<=0 or v_price::text='NaN' then return jsonb_build_object('ok',false,'error','Invalid quote snapshot.'); end if;
+   end loop;
+  exception when others then
+   return jsonb_build_object('ok',false,'error','Invalid quote snapshot.');
+  end;
+  update simulation_market_quotes set prices=p_prices,updated_at=now(),
+   refresh_after=now()+case p_cache_key when 'forex' then interval '15 minutes' else interval '20 seconds' end,
+   refresh_lock_id=null,refresh_lock_until=null
+   where cache_key=p_cache_key and refresh_lock_id=p_lock_id and refresh_lock_until>now() returning * into c;
+  if not found then return jsonb_build_object('ok',false,'error','Market quote refresh lease expired.'); end if;
+  return jsonb_build_object('ok',true,'state','published','prices',c.prices,'updated_at',c.updated_at,'refresh_after',c.refresh_after);
+ elsif p_action='fail' then
+  if p_lock_id is null then return jsonb_build_object('ok',false,'error','Market quote refresh lease is required.'); end if;
+  update simulation_market_quotes set refresh_after=now()+case p_cache_key when 'forex' then interval '1 hour' else interval '1 minute' end,
+   refresh_lock_id=null,refresh_lock_until=null
+   where cache_key=p_cache_key and refresh_lock_id=p_lock_id and refresh_lock_until>now() returning * into c;
+  if not found then return jsonb_build_object('ok',false,'error','Market quote refresh lease expired.'); end if;
+  return jsonb_build_object('ok',true,'state','failed','prices',c.prices,'updated_at',c.updated_at,'refresh_after',c.refresh_after);
+ end if;
+ return jsonb_build_object('ok',false,'error','Unknown market quote cache action.');
 end $$;
 
 create or replace function client_save_settings(p_token uuid,p_settings jsonb) returns jsonb language plpgsql security definer set search_path=public as $$
@@ -482,6 +556,8 @@ grant execute on function admin_rotate_access_code(text,text) to authenticated;
 revoke all on function client_demo_report(uuid,numeric,numeric,jsonb,jsonb) from public;
 revoke all on function client_demo_report_shared(uuid,numeric,numeric,jsonb,jsonb,text) from public;
 revoke all on function client_claim_simulation(uuid,text) from public;
+revoke all on function simulation_market_quotes_cache(text,text,jsonb,uuid) from public,anon,authenticated;
+grant execute on function simulation_market_quotes_cache(text,text,jsonb,uuid) to service_role;
 
 grant execute on function client_login(text,text,text), client_state(uuid), client_save_settings(uuid,jsonb), client_set_run(uuid,boolean), client_set_simulation_run(uuid,boolean),
  client_demo_report(uuid,numeric,numeric,jsonb,jsonb), client_demo_report_shared(uuid,numeric,numeric,jsonb,jsonb,text), client_claim_simulation(uuid,text),

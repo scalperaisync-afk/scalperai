@@ -152,8 +152,11 @@ const BASE={EURUSD:1.08,GBPUSD:1.27,USDJPY:150,USDCHF:.88,USDCAD:1.36,AUDUSD:.65
 const DEC={USDJPY:3,EURJPY:3,GBPJPY:3,XAUUSD:2,XAGUSD:3,BTCUSD:2,ETHUSD:2};
 const PIP={USDJPY:.01,EURJPY:.01,GBPJPY:.01,XAUUSD:.1,XAGUSD:.01,BTCUSD:1,ETHUSD:.1};
 const CON={XAUUSD:100,XAGUSD:5000,BTCUSD:1,ETHUSD:1};
+const MARKET_CACHE_KEY='scalpin_market_quotes_v1',SIMULATION_CRYPTO_REFRESH_MS=20*1000,SIMULATION_TWELVE_DATA_REFRESH_MS=15*60*1000,SIMULATION_TWELVE_DATA_RETRY_MS=60*60*1000,SIMULATION_FX_FALLBACK_REFRESH_MS=60*60*1000;
 const px={},src={};INS.forEach(s=>{px[s]=BASE[s];src[s]='sim'});
 let live=false,demoMode=!LIVE,simulationMode=false,serverConnected=!LIVE,demoInitialized=false,demoRevision='',demoReportBusy=false,demoLastReport=0,demoErrorShown=false,pulling=false;
+const marketCache={cryptoAt:0,fxAt:0,fxNextAt:0,twelveDataFxNextAt:0,sharedNextAt:0,fxProvider:''};let marketFeedBusy=false,marketCacheWarningShown=false,cryptoFeedWarningShown=false,fxFeedWarningShown=false,sharedMarketDisabledToken='';
+try{const saved=JSON.parse(localStorage.getItem(MARKET_CACHE_KEY)||'null');if(saved&&saved.prices&&typeof saved.prices=='object'){for(const sym of INS){const value=Number(saved.prices[sym]);if(Number.isFinite(value)&&value>0)px[sym]=value;if(saved.sources&&saved.sources[sym]=='live')src[sym]='live'}marketCache.cryptoAt=Number.isFinite(+saved.cryptoAt)?+saved.cryptoAt:0;marketCache.fxAt=Number.isFinite(+saved.fxAt)?+saved.fxAt:0;marketCache.fxNextAt=Number.isFinite(+saved.fxNextAt)?+saved.fxNextAt:0;marketCache.twelveDataFxNextAt=Number.isFinite(+saved.twelveDataFxNextAt)?+saved.twelveDataFxNextAt:0;marketCache.sharedNextAt=Number.isFinite(+saved.sharedNextAt)?+saved.sharedNextAt:0;marketCache.fxProvider=typeof saved.fxProvider=='string'?saved.fxProvider:'';live=INS.some(sym=>src[sym]=='live')}}catch(e){console.warn('Could not restore cached market quotes.',e)}
 const demoDeviceId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14);
 let simulationWriter=false,simulationClaimBusy=false,simulationClaimWarningShown=false;
 function setModeBadge(mode){const badge=$('#modeBadge'),label=mode=='simulation'?'SIMULATION PLACEHOLDER':mode=='demo'?(LIVE?'DEMO MODE':'LOCAL DEMO'):mode=='live'?'LIVE DATA':'OFFLINE';badge.className='mode-badge '+(mode=='simulation'?'demo':mode);badge.setAttribute('aria-label',label)}
@@ -185,14 +188,39 @@ function tick(){if(LIVE&&(!(demoMode||simulationMode)||!serverConnected)){render
   if(setups<lim&&pos.length<cap()&&A.ins.length&&Date.now()-lastClose>=A.cd*60000&&Math.random()<.5)openSetup()}
  render();if(LIVE&&(demoMode||simulationMode)&&Date.now()-demoLastReport>=5000)persistDemoState()}
 /* ---- market data ---- */
-async function feed(){let ok=false;
- try{const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent('["PAXGUSDT","BTCUSDT","ETHUSDT"]'));const j=await r.json();
-  const m={PAXGUSDT:'XAUUSD',BTCUSDT:'BTCUSD',ETHUSDT:'ETHUSD'};j.forEach(x=>{px[m[x.symbol]]=+x.price;src[m[x.symbol]]='live'});ok=true}catch(e){}
- try{const r=await fetch('https://open.er-api.com/v6/latest/USD');const j=(await r.json()).rates;
-  const set=(s,v)=>{if(v&&isFinite(v)){px[s]=v;src[s]='live'}};
-  set('EURUSD',1/j.EUR);set('GBPUSD',1/j.GBP);set('AUDUSD',1/j.AUD);set('NZDUSD',1/j.NZD);set('USDJPY',j.JPY);set('USDCHF',j.CHF);set('USDCAD',j.CAD);
-  set('EURJPY',j.JPY/j.EUR);set('GBPJPY',j.JPY/j.GBP);set('EURGBP',j.GBP/j.EUR);if(j.XAG)set('XAGUSD',1/j.XAG);ok=true}catch(e){}
- live=ok;$('#dot').classList.toggle('sim',!ok);$('#dot').classList.remove('off');$('#dot').setAttribute('aria-label',ok?'Live market quotes':'Simulated market quotes');return ok}
+function saveMarketCache(){try{localStorage.setItem(MARKET_CACHE_KEY,JSON.stringify({prices:px,sources:src,cryptoAt:marketCache.cryptoAt,fxAt:marketCache.fxAt,fxNextAt:marketCache.fxNextAt,twelveDataFxNextAt:marketCache.twelveDataFxNextAt,sharedNextAt:marketCache.sharedNextAt,fxProvider:marketCache.fxProvider}));marketCacheWarningShown=false}catch(e){if(!marketCacheWarningShown){console.warn('Could not persist cached market quotes.',e);marketCacheWarningShown=true}}}
+function reportMarketFeedError(source,error){if(source=='crypto'){if(!cryptoFeedWarningShown){console.warn('Crypto market quote refresh failed; retaining the last available prices.',error);cryptoFeedWarningShown=true}}else if(!fxFeedWarningShown){console.warn('Foreign-exchange market quote refresh failed; retaining the last available prices.',error);fxFeedWarningShown=true}}
+async function feed(){
+ if(marketFeedBusy)return live;
+ marketFeedBusy=true;let cacheChanged=false;const simulated=isSimulated(),now=Date.now(),refreshDue=(updatedAt,interval)=>!simulated||!updatedAt||updatedAt>now||now-updatedAt>=interval;
+ try{
+  const useSharedSimulationMarket=simulated&&LIVE&&acct&&acct.token&&acct.token!==sharedMarketDisabledToken;let useDirectCrypto=!useSharedSimulationMarket,useDirectFx=!useSharedSimulationMarket;
+  if(useSharedSimulationMarket&&(!marketCache.sharedNextAt||marketCache.sharedNextAt<=Date.now())){
+   let retryAt=0;
+   try{
+    const headers={'Content-Type':'application/json',apikey:SB.key,...(/^eyJ/.test(SB.key)?{Authorization:'Bearer '+SB.key}:{})},r=await fetch(SB.url.replace(/\/+$/,'')+'/functions/v1/simulation-market-worker',{method:'POST',headers,body:JSON.stringify({p_token:acct.token})}),body=await r.json().catch(()=>({}));
+    if(!r.ok){if(r.status===403)sharedMarketDisabledToken=acct.token;const serverRetryAt=Number(body.retryAfterAt);if(Number.isFinite(serverRetryAt)&&serverRetryAt>Date.now())retryAt=serverRetryAt;throw new Error(body.error||`Simulation market worker returned HTTP ${r.status}`)}
+    const prices=body&&body.prices;if(!prices||typeof prices!='object')throw new Error('Simulation market worker returned invalid quote data');
+    let fxCount=0,cryptoCount=0;const fxSymbols=['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','XAGUSD'],cryptoSymbols=['XAUUSD','BTCUSD','ETHUSD'];
+    for(const sym of fxSymbols.concat(cryptoSymbols)){const value=Number(prices[sym]);if(Number.isFinite(value)&&value>0){px[sym]=value;src[sym]='live';if(fxSymbols.includes(sym))fxCount++;else cryptoCount++}}
+    if(!fxCount&&!cryptoCount)throw new Error('Shared market worker returned no usable quote data');
+    const fetchedAt=Date.now(),fxUpdatedAt=Number(body.forexUpdatedAt),cryptoUpdatedAt=Number(body.cryptoUpdatedAt),fxNextAt=Number(body.forexNextRefreshAt),cryptoNextAt=Number(body.cryptoNextRefreshAt);
+    if(fxCount){marketCache.fxAt=Number.isFinite(fxUpdatedAt)&&fxUpdatedAt>0?fxUpdatedAt:fetchedAt;if(fxCount>=10){marketCache.fxProvider='twelvedata';marketCache.twelveDataFxNextAt=Number.isFinite(fxNextAt)&&fxNextAt>fetchedAt?fxNextAt:fetchedAt+SIMULATION_TWELVE_DATA_REFRESH_MS}fxFeedWarningShown=false}
+    else if(!Number.isFinite(fxUpdatedAt)||fxUpdatedAt<=0)useDirectFx=true;
+    if(cryptoCount){marketCache.cryptoAt=Number.isFinite(cryptoUpdatedAt)&&cryptoUpdatedAt>0?cryptoUpdatedAt:fetchedAt;cryptoFeedWarningShown=false}
+    else if(!Number.isFinite(cryptoUpdatedAt)||cryptoUpdatedAt<=0)useDirectCrypto=!Number.isFinite(cryptoNextAt)||cryptoNextAt<=Date.now();
+    const nextTimes=[fxNextAt,cryptoNextAt,Number(body.retryAfterAt)].filter(value=>Number.isFinite(value)&&value>Date.now());marketCache.sharedNextAt=nextTimes.length?Math.min(...nextTimes):fetchedAt+SIMULATION_CRYPTO_REFRESH_MS;cacheChanged=true;
+   }catch(e){
+    if(retryAt>Date.now()){marketCache.sharedNextAt=retryAt;cacheChanged=true}
+    else{marketCache.sharedNextAt=Date.now()+SIMULATION_CRYPTO_REFRESH_MS;cacheChanged=true;useDirectCrypto=true;useDirectFx=true}
+    reportMarketFeedError('foreign-exchange',e)
+   }
+  }
+  if(useDirectCrypto&&refreshDue(marketCache.cryptoAt,SIMULATION_CRYPTO_REFRESH_MS)){try{const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent('["PAXGUSDT","BTCUSDT","ETHUSDT"]'));if(!r.ok)throw new Error(`Binance returned HTTP ${r.status}`);const j=await r.json();if(!Array.isArray(j))throw new Error('Binance returned invalid quote data');const m={PAXGUSDT:'XAUUSD',BTCUSDT:'BTCUSD',ETHUSDT:'ETHUSD'};let count=0;j.forEach(x=>{const sym=m[x.symbol],value=Number(x.price);if(sym&&Number.isFinite(value)&&value>0){px[sym]=value;src[sym]='live';count++}});if(count){marketCache.cryptoAt=Date.now();cacheChanged=true;cryptoFeedWarningShown=false}}catch(e){reportMarketFeedError('crypto',e)}}
+  if(useDirectFx&&(!simulated||!marketCache.fxNextAt||marketCache.fxNextAt<=Date.now())){try{const r=await fetch('https://open.er-api.com/v6/latest/USD');if(!r.ok)throw new Error(`Exchange-rate service returned HTTP ${r.status}`);const body=await r.json(),rates=body&&body.rates;if(!rates||typeof rates!='object')throw new Error('Exchange-rate service returned invalid quote data');let count=0;const set=(s,v)=>{if(Number.isFinite(v)&&v>0){px[s]=v;src[s]='live';count++}};set('EURUSD',1/Number(rates.EUR));set('GBPUSD',1/Number(rates.GBP));set('AUDUSD',1/Number(rates.AUD));set('NZDUSD',1/Number(rates.NZD));set('USDJPY',Number(rates.JPY));set('USDCHF',Number(rates.CHF));set('USDCAD',Number(rates.CAD));set('EURJPY',Number(rates.JPY)/Number(rates.EUR));set('GBPJPY',Number(rates.JPY)/Number(rates.GBP));set('EURGBP',Number(rates.GBP)/Number(rates.EUR));if(rates.XAG)set('XAGUSD',1/Number(rates.XAG));if(!count)throw new Error('Exchange-rate service returned no usable prices');const lastUpdate=Number(body.time_last_update_unix),nextUpdate=Number(body.time_next_update_unix),fetchedAt=Date.now();marketCache.fxAt=Number.isFinite(lastUpdate)&&lastUpdate>0?lastUpdate*1000:fetchedAt;if(useSharedSimulationMarket)marketCache.fxProvider='er-api';marketCache.fxNextAt=Number.isFinite(nextUpdate)&&nextUpdate*1000>fetchedAt?nextUpdate*1000:fetchedAt+SIMULATION_FX_FALLBACK_REFRESH_MS;cacheChanged=true;fxFeedWarningShown=false}catch(e){marketCache.fxNextAt=Date.now()+SIMULATION_FX_FALLBACK_REFRESH_MS;cacheChanged=true;reportMarketFeedError('foreign-exchange',e)}}
+  if(cacheChanged)saveMarketCache();
+ }finally{marketFeedBusy=false}
+ live=live||!!(marketCache.cryptoAt||marketCache.fxAt);$('#dot').classList.toggle('sim',!live);$('#dot').classList.remove('off');const quoteTime=Math.max(marketCache.cryptoAt,marketCache.fxAt),status=live?`${isSimulated()?'Simulation market data cached':'Live market quotes'}${quoteTime?' · updated '+new Date(quoteTime).toLocaleString():''}`:'Simulated market quotes';$('#dot').setAttribute('aria-label',status);$('#dot').title=status;return live}
 /* ---- ui ---- */
 const IC=['<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>','<path d="M6 18L18 6M8 6h10v10"/>','<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16"/>','<circle cx="12" cy="12" r="8"/><path d="M12 7v5h4"/>'];
 const NM=['Systems','Live orders','Analytics','Ledger'];
