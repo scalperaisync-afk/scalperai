@@ -1,4 +1,4 @@
--- Scalpin EA: Supabase setup v6. Safe to re-run. Paste into Supabase > SQL Editor > Run.
+-- Scalpin EA: Supabase setup v7. Safe to re-run. Paste into Supabase > SQL Editor > Run.
 
 create table if not exists accounts(
  id text primary key default gen_random_uuid()::text,
@@ -16,12 +16,16 @@ alter table accounts add column if not exists demo_mode boolean not null default
 alter table accounts add column if not exists simulation_mode boolean not null default false;
 alter table accounts add column if not exists admin_display_balance numeric;
 alter table accounts add column if not exists admin_display_win_rate numeric;
+alter table accounts add column if not exists simulation_win_probability numeric not null default 65;
 do $$ begin
  if not exists(select 1 from pg_constraint where conname='accounts_admin_display_balance_nonnegative') then
   alter table accounts add constraint accounts_admin_display_balance_nonnegative check(admin_display_balance is null or admin_display_balance>=0);
  end if;
  if not exists(select 1 from pg_constraint where conname='accounts_admin_display_win_rate_range') then
   alter table accounts add constraint accounts_admin_display_win_rate_range check(admin_display_win_rate is null or admin_display_win_rate between 0 and 100);
+ end if;
+ if not exists(select 1 from pg_constraint where conname='accounts_simulation_win_probability_range') then
+  alter table accounts add constraint accounts_simulation_win_probability_range check(simulation_win_probability between 0 and 100);
  end if;
 end $$;
 create table if not exists positions(id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
@@ -42,6 +46,7 @@ create table if not exists demo_positions(
  lots numeric not null check (lots>0), open_price numeric not null, mark numeric not null,
  profit numeric not null, life_ms integer not null default 10000 check(life_ms>0),
  opened_at timestamptz not null default now(), unique(account_id,ticket));
+alter table demo_positions add column if not exists simulation_win boolean;
 create table if not exists demo_trades(
  id bigint generated always as identity primary key, account_id text not null references accounts(id) on delete cascade,
  ticket text not null, sym text not null, side text not null check (side in ('BUY','SELL')),
@@ -145,8 +150,8 @@ end $$;
 create or replace function admin_rotate_access_code(p_account_id text,p_code text) returns jsonb language plpgsql security definer set search_path=public as $$
 begin
  if not is_admin() then return jsonb_build_object('ok',false,'error','Not allowed.'); end if;
- if upper(coalesce(p_code,'')) !~ '^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{14}$' then
-  return jsonb_build_object('ok',false,'error','Access code must be 14 random characters.'); end if;
+ if upper(coalesce(p_code,'')) !~ '^SBA-([A-Z0-9]{5}-){5}[A-Z0-9]$' then
+  return jsonb_build_object('ok',false,'error','Access code must match SBA-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X.'); end if;
  update accounts set code=upper(p_code) where id=p_account_id;
  if not found then return jsonb_build_object('ok',false,'error','Account not found.'); end if;
  delete from client_sessions where account_id=p_account_id;
@@ -164,13 +169,13 @@ begin
    d.run:=false; d.deposit:=coalesce((a.settings->>'ref')::numeric,1000);
    d.balance:=d.deposit; d.equity:=d.deposit;
   end if;
-  return jsonb_build_object('ok',true,'status',a.status,'demo_mode',a.demo_mode,'simulation_mode',a.simulation_mode,'demo_updated_at',d.updated_at,'run',d.run,'settings',a.settings,'deposit',d.deposit,'balance',d.balance,'equity',d.equity,
+  return jsonb_build_object('ok',true,'status',a.status,'demo_mode',a.demo_mode,'simulation_mode',a.simulation_mode,'simulation_win_probability',a.simulation_win_probability,'demo_updated_at',d.updated_at,'run',d.run,'settings',a.settings,'deposit',d.deposit,'balance',d.balance,'equity',d.equity,
    'admin_display_balance',a.admin_display_balance,'admin_display_win_rate',a.admin_display_win_rate,'account_name',a.name,'account_no',a.no,'server',a.server,'broker',a.broker,'platform',a.platform,
    'closed',(select count(*) from demo_trades where account_id=a.id),'wins',(select count(*) from demo_trades where account_id=a.id and profit>0),
-   'positions',coalesce((select jsonb_agg(jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'life',life_ms,'t',opened_at) order by opened_at desc) from demo_positions where account_id=a.id),'[]'::jsonb),
+   'positions',coalesce((select jsonb_agg(jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'life',life_ms,'simulation_win',simulation_win,'t',opened_at) order by opened_at desc) from demo_positions where account_id=a.id),'[]'::jsonb),
    'trades',coalesce((select jsonb_agg(x) from (select jsonb_build_object('ticket',ticket,'sym',sym,'side',side,'lots',lots,'pl',profit,'t',closed_at) x from demo_trades where account_id=a.id order by closed_at desc limit 60) q),'[]'::jsonb));
  end if;
- return jsonb_build_object('ok',true,'status',a.status,'run',a.run,'settings',a.settings,'deposit',a.deposit,'balance',a.balance,'equity',a.equity,'closed',a.closed,'wins',a.wins,
+ return jsonb_build_object('ok',true,'status',a.status,'run',a.run,'settings',a.settings,'deposit',a.deposit,'balance',a.balance,'equity',a.equity,'closed',a.closed,'wins',a.wins,'simulation_win_probability',a.simulation_win_probability,
   'admin_display_balance',a.admin_display_balance,'admin_display_win_rate',a.admin_display_win_rate,'account_name',a.name,'account_no',a.no,'server',a.server,'broker',a.broker,'platform',a.platform,
   'demo_mode',false,'simulation_mode',false,
   'positions',coalesce((select jsonb_agg(jsonb_build_object('sym',sym,'side',side,'lots',lots,'open',open_price,'mark',mark,'profit',profit,'t',opened_at) order by opened_at desc) from positions where account_id=a.id),'[]'::jsonb),
@@ -392,7 +397,8 @@ begin
     or coalesce(item->>'open','') !~ '^[0-9]+([.][0-9]+)?$'
     or coalesce(item->>'mark','') !~ '^[0-9]+([.][0-9]+)?$'
     or coalesce(item->>'profit','') !~ '^-?[0-9]+([.][0-9]+)?$'
-    or coalesce(item->>'life','') !~ '^[0-9]+$') then
+    or coalesce(item->>'life','') !~ '^[0-9]+$'
+    or coalesce(jsonb_typeof(item->'simulation_win'),'null') not in ('boolean','null')) then
   return jsonb_build_object('ok',false,'error','Invalid demo position data.');
  end if;
  if exists(select 1 from jsonb_array_elements(p_trades) as elements(item)
@@ -419,8 +425,9 @@ begin
  update demo_state set balance=p_balance,equity=p_equity,updated_at=now() where account_id=a.id returning * into d;
  delete from demo_positions where account_id=a.id;
  for x in select value from jsonb_array_elements(p_positions) loop
-  insert into demo_positions(account_id,ticket,sym,side,lots,open_price,mark,profit,life_ms,opened_at)
-   values(a.id,x->>'ticket',x->>'sym',x->>'side',(x->>'lots')::numeric,(x->>'open')::numeric,(x->>'mark')::numeric,(x->>'profit')::numeric,(x->>'life')::integer,coalesce((x->>'t')::timestamptz,now()));
+  insert into demo_positions(account_id,ticket,sym,side,lots,open_price,mark,profit,life_ms,opened_at,simulation_win)
+   values(a.id,x->>'ticket',x->>'sym',x->>'side',(x->>'lots')::numeric,(x->>'open')::numeric,(x->>'mark')::numeric,(x->>'profit')::numeric,(x->>'life')::integer,coalesce((x->>'t')::timestamptz,now()),
+    case when jsonb_typeof(x->'simulation_win')='boolean' then (x->>'simulation_win')::boolean else null end);
  end loop;
  for x in select value from jsonb_array_elements(p_trades) loop
   insert into demo_trades(account_id,ticket,sym,side,lots,profit,closed_at)

@@ -47,7 +47,7 @@ The **Scalpin Android Play Release** Codemagic workflow builds upload-key-signed
 
 ## Admin-managed account and website settings
 
-The latest `setup.sql` also adds per-account display overrides, shared broker/platform options, public website payment settings, and the per-account access-code reset RPC. Run it in Supabase before deploying these app updates. In the authenticated admin app, the selected client's **Client display overrides** affect only the labeled balance and win-rate display; broker-reported/live data, trade history, and simulation records remain unchanged. Blank override fields use the mode's stored value. Editing an account number or server requires matching credentials in the client and MT5 EA. Resetting a code affects only that account and revokes its client sessions, so that client must sign in again.
+Run the latest `setup.sql` in Supabase before deploying these app updates. New access codes use `SBA-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X`; existing 14-character codes continue to work until an Admin rotates that account's code. Rotating a code invalidates that account's client sessions, so share the new code and have the client sign in again. In the authenticated Admin app, a balance display override is used consistently in Live, Demo, and Simulation without changing broker balances, account records, or trades. The displayed win-rate override applies only in Live mode; Demo and Simulation show recorded results. Each client's simulated trade win probability defaults to 65%, can be adjusted from that client's Admin settings, applies to newly opened Demo and Simulation trades only, and never affects Live trades; observed rates vary with the number of trades. Editing an account number or server still requires matching credentials in the client and MT5 EA.
 
 Existing installed APKs keep their current UI until rebuilt and installed; rebuild the Android apps after deploying the updated client and admin entrypoints.
 
@@ -93,7 +93,7 @@ The copier continues to depend on the app's Supabase `client_state` RPC; it does
 
 ## Trade detail views
 - Admin monitor: [admin-trades.html](admin-trades.html) — administrator sign-in, client filtering, open positions, and closed trade history.
-- Client monitor: [client-trades.html](client-trades.html) — client sign-in, open positions, and reported closed trades.
+- Client monitor: [client-trades.html](client-trades.html) — client sign-in, open positions, and reported closed trades; the Cloudflare client Worker serves it at `/client-trades.html`.
 
 These are standalone pages alongside the `admin-index.html` and `client-index.html` entrypoints. They are not currently included in the Android APK build. Live mode requires the configured Supabase project and authenticated access. Only fields returned by the database/API can be displayed; exit price and other unreported trade properties are not available in the current client-state RPC.
 

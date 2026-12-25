@@ -12,6 +12,10 @@ await copyFile(
   join(outputDirectory, 'index.html'),
 );
 await copyFile(
+  join(repoRoot, 'client-trades.html'),
+  join(outputDirectory, 'client-trades.html'),
+);
+await copyFile(
   join(repoRoot, 'assets', 'icon-only.png'),
   join(outputDirectory, 'assets', 'icon-only.png'),
 );

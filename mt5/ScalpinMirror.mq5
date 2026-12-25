@@ -15,7 +15,7 @@ input string SB_URL      = "https://YOURPROJECT.supabase.co"; // Supabase projec
 input string SB_KEY      = "YOUR_ANON_KEY";                   // public anon/publishable key ONLY
 input string AccountNo   = "";                                // Scalpin account number
 input string ServerName  = "";                                // Scalpin account server
-input string AccessCode  = "";                                // Scalpin access code
+input string AccessCode  = "";                                // SBA-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X access code
 input int    RefreshSec  = 2;                                 // Refresh interval (seconds)
 
 input group "Display"

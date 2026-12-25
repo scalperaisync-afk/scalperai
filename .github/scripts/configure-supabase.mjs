@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
@@ -17,19 +17,29 @@ if (webDirectories.length === 0) {
 
 for (const webDirectory of webDirectories) {
   const indexPath = join(webDirectory, 'index.html');
-  let html = await readFile(indexPath, 'utf8');
+  const htmlFiles = (await readdir(webDirectory, { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.html'))
+    .map(entry => join(webDirectory, entry.name));
 
-  if (!html.includes('__SB_URL__') || !html.includes('__SB_KEY__')) {
-    throw new Error(`Supabase placeholders are missing from ${indexPath}.`);
+  if (!htmlFiles.includes(indexPath)) {
+    throw new Error(`Expected ${indexPath} in the web directory.`);
   }
 
-  html = html
-    .replaceAll('__SB_URL__', () => supabaseUrl)
-    .replaceAll('__SB_KEY__', () => supabaseAnonKey);
+  for (const htmlPath of htmlFiles) {
+    let html = await readFile(htmlPath, 'utf8');
 
-  if (html.includes('__SB_')) {
-    throw new Error(`Supabase placeholders remain in ${indexPath}.`);
+    if (!html.includes('__SB_URL__') || !html.includes('__SB_KEY__')) {
+      throw new Error(`Supabase placeholders are missing from ${htmlPath}.`);
+    }
+
+    html = html
+      .replaceAll('__SB_URL__', () => supabaseUrl)
+      .replaceAll('__SB_KEY__', () => supabaseAnonKey);
+
+    if (html.includes('__SB_')) {
+      throw new Error(`Supabase placeholders remain in ${htmlPath}.`);
+    }
+
+    await writeFile(htmlPath, html);
   }
-
-  await writeFile(indexPath, html);
 }
