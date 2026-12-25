@@ -17,7 +17,7 @@ The Supabase anon key is included in the static page and is public by design; ac
 
 ## Cloudflare Worker admin web app
 
-The Admin app can be hosted independently at `admin.scalpinea.com` using a separate Cloudflare Worker named **scalpin-admin**. The build script at `.github/scripts/build-cloudflare-admin.mjs` copies only `admin-index.html` and its logo into `cloudflare-admin/dist`, then injects the configured Supabase URL and public anon key. The separate `cloudflare-admin/wrangler.jsonc` serves that directory, so this deployment does not replace the root `wrangler.jsonc` or the `scalperai` client Worker’s `dist` assets.
+The Admin app can be hosted independently at `admin.scalpinea.com` using a separate Cloudflare Worker named **scalpin-admin**. The build script at `.github/scripts/build-cloudflare-admin.mjs` creates a web-only installable PWA bundle in `cloudflare-admin/dist`, then injects the configured Supabase URL and public anon key. The separate `cloudflare-admin/wrangler.jsonc` serves that directory, so this deployment does not replace the root `wrangler.jsonc` or the `scalperai` client Worker’s `dist` assets; the existing Android app build continues to use the unmodified Admin page.
 
 1. In Cloudflare **Workers & Pages**, create a Worker connected to this repository. Set the production branch to `main`, framework preset to **None**, root directory to `cloudflare-admin`, build command to `node ../.github/scripts/build-cloudflare-admin.mjs`, and deploy command to `npx wrangler deploy`. The Worker name must be `scalpin-admin`, matching `cloudflare-admin/wrangler.jsonc`.
 2. Configure build environment variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the same Supabase project used by the Admin app. The anon key is public; never use a service-role key or provider secret in this browser build. The build fails if either value is missing or invalid.
@@ -25,7 +25,7 @@ The Admin app can be hosted independently at `admin.scalpinea.com` using a separ
 4. Add `admin.scalpinea.com` as the Worker’s custom domain in Cloudflare. Keep it separate from the `scalperai` Worker and `bot.scalpinea.com`.
 5. Verify that your Supabase user can sign in and that an authenticated user not listed in the `admins` table is denied.
 
-This serves the existing responsive Admin page as a browser app; it does not add offline support or installable PWA behavior.
+The Admin web app can be installed from supported browsers. Chrome and Edge generally show an install prompt or an install option in the browser menu; on iPhone and iPad, open the site in Safari and choose **Share → Add to Home Screen**. The Admin service worker caches only the app shell and static icons for offline launch; it never caches Supabase requests or Admin data, so sign-in and live data still require an internet connection.
 
 ### Shared market data for personal simulation testing
 
